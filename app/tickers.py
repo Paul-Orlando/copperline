@@ -6,7 +6,8 @@ real, but every price is simulated and labelled SIM everywhere.
 
 from dataclasses import dataclass
 
-# Annualised volatility by sector, used by the price simulator.
+# Annualised volatility by sector, used by the price simulator (daily moves are about this
+# divided by 16: 0.35 gives a typical day of 1-3%). Market events (phase 6) add bigger moves.
 SECTOR_VOLATILITY = {
     "Technology": 0.35,
     "Communication": 0.32,
@@ -40,8 +41,8 @@ TICKERS: dict[str, Ticker] = {
     for t in [
         _ticker("AAPL", "Apple Inc.", "Technology", 190.00),
         _ticker("MSFT", "Microsoft Corporation", "Technology", 420.00),
-        _ticker("NVDA", "NVIDIA Corporation", "Technology", 800.00, 0.50),
-        _ticker("AMD", "Advanced Micro Devices, Inc.", "Technology", 160.00, 0.48),
+        _ticker("NVDA", "NVIDIA Corporation", "Technology", 800.00, 0.45),
+        _ticker("AMD", "Advanced Micro Devices, Inc.", "Technology", 160.00, 0.45),
         _ticker("INTC", "Intel Corporation", "Technology", 35.00),
         _ticker("CRM", "Salesforce, Inc.", "Technology", 290.00),
         _ticker("ORCL", "Oracle Corporation", "Technology", 140.00),
@@ -50,7 +51,7 @@ TICKERS: dict[str, Ticker] = {
         _ticker("NFLX", "Netflix, Inc.", "Communication", 650.00, 0.38),
         _ticker("DIS", "The Walt Disney Company", "Communication", 110.00),
         _ticker("AMZN", "Amazon.com, Inc.", "Consumer Discretionary", 185.00),
-        _ticker("TSLA", "Tesla, Inc.", "Consumer Discretionary", 250.00, 0.55),
+        _ticker("TSLA", "Tesla, Inc.", "Consumer Discretionary", 250.00, 0.50),
         _ticker("NKE", "NIKE, Inc.", "Consumer Discretionary", 95.00),
         _ticker("F", "Ford Motor Company", "Consumer Discretionary", 12.00),
         _ticker("JPM", "JPMorgan Chase & Co.", "Financials", 195.00),

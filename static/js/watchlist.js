@@ -104,8 +104,9 @@ function row(ticker) {
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "watch-remove";
-  remove.textContent = "Remove";
+  remove.textContent = "×"; // shown on hover and keyboard focus; always on touch screens
   remove.setAttribute("aria-label", `Remove ${ticker} from watchlist`);
+  remove.title = `Remove ${ticker} from watchlist`;
   remove.addEventListener("click", () => removeTicker(ticker));
 
   li.append(select, trade, remove);

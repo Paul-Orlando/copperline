@@ -40,11 +40,13 @@ export function renderChange(el, value, parts) {
   el.replaceChildren();
   const arrow = document.createElement("span");
   arrow.setAttribute("aria-hidden", "true");
-  arrow.textContent = dir === "up" ? "▲ " : dir === "down" ? "▼ " : "– ";
+  arrow.textContent = dir === "up" ? "▲ " : dir === "down" ? "▼ " : "";
   const word = document.createElement("span");
   word.className = "visually-hidden";
   word.textContent = dir === "up" ? "up " : dir === "down" ? "down " : "unchanged ";
-  el.append(arrow, word, document.createTextNode(parts.join(" ")));
+  // No arrow and no sign when nothing has changed: "$0.00 (0.00%)".
+  if (dir === "flat") el.append(word, document.createTextNode(parts.join(" ")));
+  else el.append(arrow, word, document.createTextNode(parts.join(" ")));
 }
 
 export function timeOfDay(iso) {

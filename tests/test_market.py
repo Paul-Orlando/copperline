@@ -1,5 +1,6 @@
 import asyncio
 import json
+import statistics
 
 import pytest
 
@@ -46,6 +47,22 @@ def test_moves_are_realistic():
         m.tick()
     for symbol, price in m.prices().items():
         assert abs(price / start[symbol] - 1) < 0.10, symbol
+
+
+def test_daily_moves_are_typical_of_real_stocks():
+    """A day's change (open to now) is usually 0.5-3%; the most volatile names a little wider."""
+    moves: dict[str, list[float]] = {s: [] for s in TICKERS}
+    for seed in range(30):
+        m = Market(seed=seed)
+        for symbol in TICKERS:
+            moves[symbol].append(abs(m.quote(symbol)["change_pct"]))
+    every = sorted(x for values in moves.values() for x in values)
+    assert 0.5 <= statistics.median(every) <= 3.0
+    assert every[int(0.9 * len(every))] <= 4.0  # nine days in ten move less than 4%
+    assert max(every) < 10.0  # no -9.8% or +10.7% days without a market event
+    calm = statistics.median(moves["KO"] + moves["VOO"])
+    wild = statistics.median(moves["TSLA"] + moves["NVDA"])
+    assert calm < 1.5 and wild > calm and wild <= 3.5
 
 
 def test_ticks_extend_history_by_minute():

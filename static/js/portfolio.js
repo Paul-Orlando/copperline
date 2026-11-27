@@ -16,9 +16,10 @@ function cell(text, className = "") {
 
 function renderTotals(p) {
   $("total-value").textContent = money(p.total_value);
+  // A new portfolio shows "$0.00 (0.00%)": no sign or arrow when the day change is zero.
   renderChange($("day-change"), p.day_change, [
     signedMoney(p.day_change),
-    `(${signedPct(p.day_change_pct, 1)})`,
+    `(${signedPct(p.day_change_pct, p.day_change === 0 ? 2 : 1)})`,
   ]);
   $("phone-total").textContent = money(p.total_value);
   $("phone-cash").textContent = money(p.cash);

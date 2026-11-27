@@ -19,8 +19,10 @@ from app.tickers import TICKERS, normalize
 
 HISTORY_MINUTES = 24 * 60
 TICK_SECONDS = 1.0
-# Volatility is annualised over trading time: 252 days of 6.5 hours.
-SECONDS_PER_TRADING_YEAR = 252 * 6.5 * 3600
+# Volatility is annualised, and one simulated trading day lasts a full 24 hours (the day of
+# history and the live ticks both count as one day), so 252 days of 24 hours make a year. A
+# volatility of 0.35 then gives daily moves with a standard deviation of about 2.2%.
+SECONDS_PER_TRADING_YEAR = 252 * 24 * 3600
 MIN_PRICE = 0.01
 
 

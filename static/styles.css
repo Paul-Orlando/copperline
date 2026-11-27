@@ -184,7 +184,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
   flex: 1; min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 64px auto;
-  grid-template-areas: "sym spark price" "name spark change";
+  grid-template-areas: "sym spark price" "name name change"; /* names use the width under the sparkline */
   column-gap: 8px;
   padding: 8px 6px;
   background: none; border: 0; border-radius: 6px;
@@ -194,7 +194,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .watch-row.selected .watch-select { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--copper); }
 .w-sym { grid-area: sym; font-weight: 650; }
 .w-name { grid-area: name; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.w-spark { grid-area: spark; align-self: center; width: 64px; height: 24px; }
+.w-spark { grid-area: spark; align-self: center; width: 64px; height: 20px; }
 .w-price { grid-area: price; text-align: right; }
 .w-change { grid-area: change; text-align: right; font-size: 12px; }
 .watch-remove, .watch-trade {
@@ -203,6 +203,15 @@ input::placeholder { color: var(--muted); opacity: 1; }
   color: var(--muted); cursor: pointer; font-size: 13px;
 }
 .watch-remove:hover, .watch-trade:hover { border-color: var(--border); color: var(--text); }
+/* A small × that leaves the row's width to the company name. It is hidden with opacity (not
+   display), so it stays in the tab order and appears on keyboard focus. */
+.watch-remove {
+  flex: none; width: 28px; min-height: 28px; padding: 0;
+  font-size: 18px; line-height: 1;
+  opacity: 0;
+}
+.watch-row:hover .watch-remove, .watch-row:focus-within .watch-remove, .watch-remove:focus-visible { opacity: 1; }
+@media (hover: none) { .watch-remove { opacity: 1; } }
 
 .spark { fill: none; stroke-width: 1.5; stroke: var(--muted); }
 .spark.up { stroke: var(--up); }

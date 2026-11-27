@@ -118,6 +118,31 @@ def test_add_and_remove_watchlist_ticker(visitor):
     expect(page.locator("#watch-message")).to_contain_text("ZZZZZ isn't available")
 
 
+def test_watchlist_remove_button_leaves_room_for_names(visitor):
+    page = visitor.open()
+    row = page.locator('#watchlist .watch-row[data-ticker="MSFT"]')
+    remove = row.get_by_role("button", name="Remove MSFT from watchlist")
+    expect(remove).to_have_text("×")
+    expect(remove).to_have_css("opacity", "0")  # hidden until hover or focus on desktop
+    row.hover()
+    expect(remove).to_have_css("opacity", "1")
+    page.mouse.move(700, 450)
+    remove.focus()
+    expect(remove).to_have_css("opacity", "1")
+    # Company names fit without being cut off.
+    for ticker in ("MSFT", "NVDA", "AMZN", "META"):
+        name = page.locator(f'#watchlist .watch-row[data-ticker="{ticker}"] .w-name')
+        assert name.evaluate("el => el.scrollWidth <= el.clientWidth"), ticker
+
+
+def test_new_portfolio_day_change_is_plain_zero(visitor):
+    page = visitor.open()
+    day = page.locator("#day-change")
+    expect(day).to_have_text("unchanged $0.00 (0.00%)")  # the first word is for screen readers
+    expect(day).not_to_contain_text("–")
+    expect(day).to_have_class(re.compile(r"\bflat\b"))
+
+
 def test_reset_clears_the_portfolio(visitor):
     page = visitor.open()
     select_ticker(page, "MSFT")
