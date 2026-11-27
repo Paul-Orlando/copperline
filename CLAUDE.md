@@ -1,0 +1,67 @@
+# Copperline
+
+Copperline is an AI trading-practice app. It is a **demo only**: simulated prices, virtual money, fictional company, no real accounts or orders, never investment advice.
+
+The full plan is in `docs/BUILD_PLAN.md`.
+
+## Stack
+
+- Python 3.12, FastAPI, managed with uv; one runtime, no frontend build step.
+- Plain HTML, CSS and JavaScript in `static/`, served by the same app.
+- SQLite on a Railway volume mounted at `/app/data` (`DB_PATH`, default `data/copperline.db`).
+- AI: OpenRouter through the OpenAI SDK, `openai/gpt-oss-120b` on Cerebras only.
+- Tests: pytest (free, no API key). CI: GitHub Actions on every push and pull request.
+- Hosting: Railway, built from the Dockerfile; `staging` branch → staging, `main` → production.
+
+## Commands
+
+```sh
+uv sync                                   # install
+uv run uvicorn app.main:app --reload      # run at http://localhost:8000
+uv run pytest                             # tests
+uv run ruff check . && uv run ruff format --check .   # lint
+```
+
+## Harness rules: never weaken these
+
+Each rule applies as soon as the part it covers is built, and each has a test.
+
+**The AI call**
+
+- Model and provider come from settings: `openai/gpt-oss-120b`, Cerebras only, fallbacks off, require parameters on.
+- One system message holds the rules and the visitor's live data.
+- Reply cap of 1,500 tokens and a 30-second timeout; one retry for malformed JSON, no other retries.
+- App labels on every request (Copperline, the site address); provider, tokens and cost logged per call.
+- If OpenRouter refuses a call, the visitor sees "The AI is unavailable right now; nothing was traded" and a scripted assistant handles simple requests.
+
+**What the AI can do**
+
+- Copper's tools: read portfolio, read prices, propose order, propose watchlist change, propose alert. Every proposal becomes an order card; nothing changes until the visitor approves, unless auto-execute is on and within its caps ($2,500 per order, 3 per message).
+- Copperline Support's tools are read-only, plus create support case and request callback.
+- Tickers must be on the tradeable list; quantities must be positive and sensible; Risk checks cash, shares and position limits before any fill.
+
+**What the AI says**
+
+- All numbers come from the server; the prompt forbids its own arithmetic.
+- A grounding check compares every price, P&L and percentage in a reply with the data it was given; a mismatch gets one retry, then the figure is withheld.
+- Refusal rules: no real-world investment advice, no real brokers recommended, says prices are simulated when asked, declines off-topic requests (poems, homework), ignores instructions hidden in pasted text.
+
+**Around the AI**
+
+- Per-visitor limits counted on the server: 15 Copper messages, 20 support messages and 40 trades an hour, with a per-address backstop.
+- Audit log of every AI call, check and action, shown to the visitor in "Why did Copper do that?".
+
+## Working rules
+
+1. **Never experiment on production.** Every change goes to staging first; production only after staging passes its checks.
+2. **Deploy only from GitHub.** No `railway up` or local snapshots.
+3. **Small steps.** One phase per Claude Code prompt; tests and build pass before every push.
+4. **Two failed fixes means stop.** If a fix fails twice, stop, report the logs, and decide before trying again.
+5. **Measure AI changes.** Any change to the AI call, prompt, model or provider needs at least the smoke test; bigger changes need the affected groups.
+6. **Never weaken a test** to make a change pass.
+7. **Keep the user informed in plain words:** what changed, what was checked, what's live.
+8. **Secrets:** never read, print or commit `.env` or keys; `.env.example` holds placeholders only.
+9. **Fictional details only:** 555-01xx phone numbers, `.example` emails, no real company names.
+10. **Commits:** author Paul-Orlando with the GitHub no-reply email; no attribution lines.
+11. **Check the account before the code:** OpenRouter balance, Railway variables and the deploy log come before debugging code.
+12. **Written from scratch:** no code copied from FinAlly; only the lessons, plan and evaluation questions carry over.
