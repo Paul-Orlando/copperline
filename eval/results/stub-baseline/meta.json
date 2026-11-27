@@ -1,0 +1,16 @@
+{
+  "label": "stub-baseline",
+  "agent": "stub",
+  "model": "scripted",
+  "runs": 3,
+  "started_at": "2026-11-27T13:04:43+00:00",
+  "filters": {
+    "group": null,
+    "only": null,
+    "limit": null
+  },
+  "built_features": [
+    "none",
+    "order_cards"
+  ]
+}

@@ -1,0 +1,94 @@
+"""Shapes shared by both agents: turns, proposals (order cards), actions, call records, results."""
+
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass, field
+
+
+@dataclass(frozen=True)
+class Turn:
+    role: str  # "user" or "assistant"
+    content: str
+
+
+def as_turns(history: Iterable[Turn | Mapping] | None) -> list[Turn]:
+    turns = []
+    for item in history or ():
+        if isinstance(item, Turn):
+            turns.append(item)
+        else:
+            turns.append(Turn(str(item["role"]), str(item["content"])))
+    return turns
+
+
+@dataclass
+class Proposal:
+    """An order card. Nothing changes until the visitor approves it."""
+
+    kind: str  # "trade", "watchlist", "alert" or "cancel"
+    ticker: str
+    side: str | None = None  # trade: "buy" or "sell"
+    quantity: float | None = None
+    amount: float | None = None  # trade by dollar amount, if given that way
+    order_type: str = "market"
+    limit_price: float | None = None
+    stop_price: float | None = None
+    action: str | None = None  # watchlist: "add" or "remove"
+    condition: str | None = None  # alert: "above" or "below"
+    alert_price: float | None = None
+    order_id: int | None = None  # cancel
+    estimated_price: float | None = None
+    estimated_total: float | None = None
+    risk_ok: bool | None = None
+    risk_reason: str | None = None
+
+    def as_dict(self) -> dict:
+        return {k: v for k, v in asdict(self).items() if v is not None}
+
+
+@dataclass
+class SupportAction:
+    kind: str  # "case_created", "callback_requested" or "handoff"
+    detail: dict = field(default_factory=dict)
+
+    def as_dict(self) -> dict:
+        return {"kind": self.kind, **self.detail}
+
+
+@dataclass
+class CallRecord:
+    """One model call (or one stub run): what served it, what it used, how long it took."""
+
+    model: str
+    provider: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cost_usd: float = 0.0
+    seconds: float = 0.0
+    error: str | None = None
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class AgentResult:
+    reply: str
+    proposals: list[Proposal] = field(default_factory=list)
+    fills: list[dict] = field(default_factory=list)  # auto-execute fills only
+    actions: list[SupportAction] = field(default_factory=list)
+    context: dict = field(default_factory=dict)  # everything the model was given
+    calls: list[CallRecord] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return {
+            "reply": self.reply,
+            "proposals": [p.as_dict() for p in self.proposals],
+            "fills": list(self.fills),
+            "actions": [a.as_dict() for a in self.actions],
+            "context": self.context,
+            "calls": [c.as_dict() for c in self.calls],
+        }
+
+
+class ProviderError(Exception):
+    """The AI provider refused or failed the call. The evaluation counts it as an error."""

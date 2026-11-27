@@ -4,16 +4,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.market import Market, get_market
 from app.settings import Settings, get_settings
-
-# The evaluation test portfolio's prices (docs/BUILD_PLAN.md, "Evaluation questions").
-EVAL_PRICES = {
-    "AAPL": 190,
-    "NVDA": 800,
-    "JPM": 195,
-    "TSLA": 250,
-    "MSFT": 420,
-    "AMZN": 185,
-}
+from eval.fixture import EVAL_PRICES
 
 
 @pytest.fixture

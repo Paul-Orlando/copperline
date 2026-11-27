@@ -1,0 +1,62 @@
+"""Text helpers for the scripted stubs: clean input and find tickers in plain words."""
+
+import re
+
+from app.tickers import TICKERS
+
+# Words visitors use for tickers. Input only: Copperline never presents company names.
+ALIASES = {
+    "apple": "AAPL",
+    "nvidia": "NVDA",
+    "tesla": "TSLA",
+    "microsoft": "MSFT",
+    "amazon": "AMZN",
+    "netflix": "NFLX",
+    "disney": "DIS",
+    "ford": "F",
+    "paypal": "PYPL",
+    "google": "GOOGL",
+    "alphabet": "GOOGL",
+    "meta": "META",
+    "facebook": "META",
+    "jpmorgan": "JPM",
+}
+# Lowercase words that are also tickers but usually mean something else.
+_NOT_TICKERS = {"cost", "all", "any", "buy"}
+
+_WORD = re.compile(r"[A-Za-z][A-Za-z.]*")
+
+
+def clean(text: str) -> str:
+    """Straighten curly quotes and dashes and collapse whitespace."""
+    table = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
+    text = text.translate(table).replace("−", "-").replace("–", "-")
+    return " ".join(text.split())
+
+
+def resolve_word(word: str) -> str | None:
+    word = word.rstrip(".")
+    if not word:
+        return None
+    lower = word.lower()
+    if lower in ALIASES:
+        return ALIASES[lower]
+    upper = word.upper()
+    if upper not in TICKERS:
+        return None
+    if word.isupper() or (len(word) >= 3 and lower not in _NOT_TICKERS):
+        return upper
+    return None
+
+
+def find_tickers(text: str) -> list[str]:
+    found: list[str] = []
+    for match in _WORD.finditer(text):
+        symbol = resolve_word(match.group())
+        if symbol and symbol not in found:
+            found.append(symbol)
+    return found
+
+
+def has(text: str, pattern: str) -> bool:
+    return re.search(pattern, text, re.IGNORECASE) is not None
