@@ -1,5 +1,6 @@
-// Order ticket: buy or sell, by shares or dollars. The estimate and Risk messages come from
-// the server's preview, which runs the same checks as a real order.
+// Order ticket: buy or sell, by shares or dollars, as a market, limit, stop or stop-limit order.
+// The estimate and Risk messages come from the server's preview, which runs the same checks as
+// a real order (for limit and stop orders, at their trigger price).
 
 import { postJSON } from "./api.js";
 import { money, shares } from "./format.js";
@@ -18,6 +19,27 @@ function mode() {
   return document.querySelector('input[name="mode"]:checked').value;
 }
 
+function orderType() {
+  return $("ticket-type").value;
+}
+
+const TYPE_HELP = {
+  market: "Market order at the current simulated price. Fractional shares to 4 decimal places.",
+  limit: "A limit order waits until the price reaches your limit or better, then fills at your limit.",
+  stop: "A stop order waits until the price reaches your stop, then fills at the stop price.",
+  stop_limit:
+    "When the price reaches your stop, it fills at the stop if that's within your limit; otherwise it waits as a limit order.",
+};
+
+const NUMBER = /^\d*\.?\d+$/;
+
+function priceField(id) {
+  const raw = $(id).value.trim().replace(/[$,\s]/g, "");
+  if (!raw) return { empty: true };
+  if (!NUMBER.test(raw)) return { invalid: true };
+  return { value: Number(raw) };
+}
+
 function setMessage(text, kind = "") {
   const el = $("ticket-message");
   el.textContent = text;
@@ -29,10 +51,26 @@ function body() {
   const raw = $("ticket-qty").value.trim().replace(/[$,\s]/g, "");
   if (!raw) return { empty: true };
   if (!/^-?\d*\.?\d+$/.test(raw)) return { invalid: true };
-  const order = { ticker: state.selected, side: side() };
+  const order = { ticker: state.selected, side: side(), order_type: orderType() };
   if (mode() === "shares") order.shares = Number(raw);
   else order.amount = Number(raw);
+  const needs = [];
+  if (order.order_type === "stop" || order.order_type === "stop_limit") needs.push(["ticket-stop", "stop_price", "stop price"]);
+  if (order.order_type === "limit" || order.order_type === "stop_limit") needs.push(["ticket-limit", "limit_price", "limit price"]);
+  for (const [id, key, label] of needs) {
+    const price = priceField(id);
+    if (price.empty) return { missingPrice: label, field: id };
+    if (price.invalid) return { badPrice: label, field: id };
+    order[key] = price.value;
+  }
   return order;
+}
+
+function problem(order) {
+  if (order.invalid) return ["Enter a number, such as 2 or 0.5.", "ticket-qty"];
+  if (order.missingPrice) return [`Enter a ${order.missingPrice}.`, order.field];
+  if (order.badPrice) return [`Enter the ${order.badPrice} as a number, such as 180 or 180.50.`, order.field];
+  return null;
 }
 
 function renderStatic() {
@@ -43,6 +81,11 @@ function renderStatic() {
   $("ticket-qty-label").textContent = mode() === "shares" ? "Shares" : "Dollar amount";
   $("ticket-qty").placeholder = mode() === "shares" ? "0" : "$0.00";
   $("ticket-estimate-label").textContent = side() === "buy" ? "Estimated cost" : "Estimated proceeds";
+  const type = orderType();
+  $("ticket-stop-field").hidden = !(type === "stop" || type === "stop_limit");
+  $("ticket-limit-field").hidden = !(type === "limit" || type === "stop_limit");
+  $("ticket-type-help").textContent = TYPE_HELP[type];
+  $("ticket").dataset.type = type;
   const quote = state.quotes.get(ticker);
   $("ticket-price").textContent = quote ? money(quote.price) : "—";
   const p = state.portfolio;
@@ -63,9 +106,11 @@ async function preview() {
     setMessage("");
     return;
   }
-  if (order.invalid) {
+  const issue = problem(order);
+  if (issue) {
     $("ticket-estimate").textContent = "—";
-    setMessage("Enter a number, such as 2 or 0.5.", "error");
+    // A missing price isn't an error yet while the visitor is still filling the form in.
+    setMessage(order.missingPrice ? "" : issue[0], order.missingPrice ? "" : "error");
     return;
   }
   const seq = ++previewSeq;
@@ -92,9 +137,10 @@ async function submit(event) {
     $("ticket-qty").focus();
     return;
   }
-  if (order.invalid) {
-    setMessage("Enter a number, such as 2 or 0.5.", "error");
-    $("ticket-qty").focus();
+  const issue = problem(order);
+  if (issue) {
+    setMessage(issue[0], "error");
+    $(issue[1]).focus();
     return;
   }
   const button = $("ticket-submit");
@@ -105,6 +151,14 @@ async function submit(event) {
   if (!res.ok) {
     setMessage(res.error, "error");
     announce(`Order not placed. ${res.error}`, { urgent: true });
+    return;
+  }
+  if (res.data.status === "open") {
+    setMessage(res.data.message, "ok");
+    announce(res.data.message);
+    $("ticket-qty").value = "";
+    $("ticket-estimate").textContent = "—";
+    emit("orders-changed");
     return;
   }
   const fill = res.data.order;
@@ -120,8 +174,13 @@ async function submit(event) {
   emit("filled", fill);
 }
 
-export function openTicket({ side: wanted, quantity, opener: from } = {}) {
+export function openTicket({ side: wanted, quantity, orderType: type, limitPrice, stopPrice, opener: from } = {}) {
   if (wanted) document.getElementById(wanted === "sell" ? "side-sell" : "side-buy").checked = true;
+  if (type) {
+    $("ticket-type").value = type;
+    $("ticket-limit").value = limitPrice ? String(limitPrice) : "";
+    $("ticket-stop").value = stopPrice ? String(stopPrice) : "";
+  }
   if (quantity !== undefined) {
     // Pre-filled from a Copper order card (Edit): always by shares, as the card shows.
     document.getElementById("mode-shares").checked = true;
@@ -149,6 +208,12 @@ export function closeTicket() {
 export function init() {
   $("ticket-form").addEventListener("submit", submit);
   $("ticket-qty").addEventListener("input", schedulePreview);
+  $("ticket-limit").addEventListener("input", schedulePreview);
+  $("ticket-stop").addEventListener("input", schedulePreview);
+  $("ticket-type").addEventListener("change", () => {
+    renderStatic();
+    schedulePreview();
+  });
   for (const input of document.querySelectorAll('#ticket-form input[type="radio"]')) {
     input.addEventListener("change", () => {
       renderStatic();

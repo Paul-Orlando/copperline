@@ -110,6 +110,18 @@ def place_market_order(
 
 
 def _fill(conn, user_id, ticker, side, qty, amount, price, holdings) -> Fill:
+    cost, realized = apply_fill(conn, user_id, ticker, side, qty, price, holdings)
+    order_id = _record(
+        conn, user_id, ticker, side, qty, amount, price, cost, realized, "filled", None
+    )
+    return Fill(order_id, ticker, side, qty, price, cost, realized)
+
+
+def apply_fill(conn, user_id, ticker, side, qty, price, holdings) -> tuple[Decimal, Decimal | None]:
+    """Move the cash and shares for a fill that Risk has passed. Returns (cost, realised P&L).
+
+    Call inside a transaction, with holdings loaded in that same transaction.
+    """
     cost = cents(qty * price)
     held = next((p for p in holdings.positions if p.ticker == ticker), None)
     realized = None
@@ -142,10 +154,7 @@ def _fill(conn, user_id, ticker, side, qty, amount, price, holdings) -> Fill:
             )
 
     conn.execute("UPDATE users SET cash = ? WHERE user_id = ?", (float(cents(new_cash)), user_id))
-    order_id = _record(
-        conn, user_id, ticker, side, qty, amount, price, cost, realized, "filled", None
-    )
-    return Fill(order_id, ticker, side, qty, price, cost, realized)
+    return cost, realized
 
 
 def _record(conn, user_id, ticker, side, qty, amount, price, cost, realized, status, reason):
@@ -178,7 +187,8 @@ def portfolio_metrics(conn: sqlite3.Connection, market: Market, user_id: str):
 
 def recent_fills(conn: sqlite3.Connection, user_id: str, limit: int = 100) -> list[dict]:
     rows = conn.execute(
-        "SELECT id, ticker, side, quantity, price, cost, realized_pnl, created_at FROM orders "
+        "SELECT id, ticker, side, quantity, price, cost, realized_pnl, created_at, order_type, "
+        "updated_at FROM orders "
         "WHERE user_id = ? AND status = 'filled' ORDER BY id DESC LIMIT ?",
         (user_id, limit),
     ).fetchall()
@@ -187,12 +197,12 @@ def recent_fills(conn: sqlite3.Connection, user_id: str, limit: int = 100) -> li
             "id": r["id"],
             "ticker": r["ticker"],
             "side": r["side"],
-            "type": "market",
+            "type": r["order_type"] or "market",
             "quantity": r["quantity"],
             "price": r["price"],
             "total": r["cost"],
             "realized_pnl": r["realized_pnl"],
-            "time": r["created_at"],
+            "time": r["updated_at"] or r["created_at"],
         }
         for r in rows
     ]

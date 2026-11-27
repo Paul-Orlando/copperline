@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,11 @@ class Settings(BaseSettings):
     openrouter_max_tokens: int = 1500
     openrouter_timeout: float = 30
     demo_mode: bool = True
+    # The simulator is shared by every visitor, so its speed is a server setting: 1 is real
+    # time, 5 moves prices five times as fast (and brings market events five times as often).
+    sim_speed: float = Field(default=1.0, ge=0.1, le=50)
+    # Minutes between random market events at speed 1; 0 turns them off.
+    event_interval_minutes: float = Field(default=3.0, ge=0)
 
 
 @lru_cache

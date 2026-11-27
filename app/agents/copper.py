@@ -15,10 +15,20 @@ from decimal import Decimal
 
 from app.agents import grounding
 from app.agents.base import AgentResult, CallRecord, Proposal, Turn, as_turns
-from app.agents.cards import CardRefused, trade_card, watchlist_card
+from app.agents.cards import (
+    CardRefused,
+    alert_card,
+    cancel_card,
+    stop_price_from_percent,
+    trade_card,
+    watchlist_card,
+)
 from app.agents.context import AUTO_MAX_ORDER, AUTO_MAX_PER_MESSAGE, copper_context
 from app.agents.copper_prompt import (
+    CONDITIONS,
     GROUNDING_FEEDBACK,
+    KINDS,
+    ORDER_TYPES,
     REPLY_SCHEMA,
     SIZE_BY,
     system_message,
@@ -27,6 +37,7 @@ from app.agents.text import clean, find_tickers, has
 from app.ai.client import AIClient, AIError, MalformedReply
 from app.market import Market
 from app.money import dec, fmt_money, fmt_shares, shares
+from app.orders import TYPE_NAMES, describe
 from app.tickers import normalize, unknown_ticker_message
 from app.trading import OrderRejected, place_market_order
 
@@ -101,13 +112,18 @@ def validate_reply(data: dict) -> dict:
     if not isinstance(proposals, list) or not all(isinstance(p, dict) for p in proposals):
         raise MalformedReply("proposals isn't a list of objects")
     for p in proposals:
-        if p.get("kind") not in ("trade", "watchlist") or not isinstance(p.get("ticker"), str):
+        if p.get("kind") not in KINDS or not isinstance(p.get("ticker"), str):
             raise MalformedReply("a proposal has no kind or ticker")
         if p.get("size_by", "none") not in SIZE_BY:
             raise MalformedReply("a proposal has an unknown size_by")
-        size = p.get("size", 0)
-        if isinstance(size, bool) or not isinstance(size, int | float):
-            raise MalformedReply("a proposal's size isn't a number")
+        if p.get("order_type", "none") not in ORDER_TYPES:
+            raise MalformedReply("a proposal has an unknown order_type")
+        if p.get("alert_condition", "none") not in CONDITIONS:
+            raise MalformedReply("a proposal has an unknown alert_condition")
+        for key in ("size", "limit_price", "stop_price", "stop_percent", "alert_price", "order_id"):
+            value = p.get(key, 0)
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                raise MalformedReply(f"a proposal's {key} isn't a number")
     return {"reply": reply.strip()[:MAX_REPLY_CHARS], "proposals": proposals[:MAX_PROPOSALS]}
 
 
@@ -192,7 +208,8 @@ class AICopper:
         result.model_proposals = list(data["proposals"])
         result.proposals = cards
         result.refused = refused
-        notes = [_risk_note(c) for c in cards if c.kind == "trade" and not c.risk_ok]
+        notes = [c.derived for c in cards if c.derived]
+        notes += [_risk_note(c) for c in cards if c.kind == "trade" and not c.risk_ok]
         notes += [f"I couldn't set up {r['what']}: {r['reason']}" for r in refused]
         if auto_execute:
             notes += _auto_execute(self.conn, self.market, user_id, result)
@@ -216,6 +233,14 @@ class AICopper:
                     action = p.get("watchlist_action")
                     what = f"that watchlist change for {ticker}"
                     card = watchlist_card(self.conn, user_id, str(action), ticker)
+                elif p["kind"] == "alert":
+                    what = f"an alert for {ticker}"
+                    card = alert_card(
+                        self.market, ticker, str(p.get("alert_condition")), p.get("alert_price")
+                    )
+                elif p["kind"] == "cancel":
+                    what = f"a card to cancel your {ticker} order"
+                    card = cancel_card(self.conn, user_id, ticker, int(p.get("order_id") or 0))
                 else:
                     side = p.get("side")
                     what = f"a card to {side} {ticker}" if side in ("buy", "sell") else "a card"
@@ -223,7 +248,19 @@ class AICopper:
             except CardRefused as exc:
                 refused.append({"proposal": p, "what": what, "reason": exc.reason})
                 continue
-            key = (card.kind, card.ticker, card.side, card.quantity, card.action)
+            key = (
+                card.kind,
+                card.ticker,
+                card.side,
+                card.quantity,
+                card.action,
+                card.order_type,
+                card.limit_price,
+                card.stop_price,
+                card.condition,
+                card.alert_price,
+                card.order_id,
+            )
             if key not in seen:
                 seen.add(key)
                 cards.append(card)
@@ -232,20 +269,42 @@ class AICopper:
     def _trade(self, user_id, ticker, side, p, positions) -> Proposal:
         if side not in ("buy", "sell"):
             raise CardRefused("Choose buy or sell.")
+        order_type = p.get("order_type") or "market"
+        order_type = "market" if order_type == "none" else order_type
+        limit = p.get("limit_price") or None
+        stop = p.get("stop_price") or None
+        percent = p.get("stop_percent") or 0
+        derived = None
+        if percent and not stop:
+            # "A 5% stop": the server works out the price, so the model never calculates it.
+            if order_type not in ("stop", "stop_limit"):
+                order_type = "stop"
+            if ticker not in positions and side == "sell":
+                raise CardRefused(f"You don't hold any {ticker}.")
+            stop = stop_price_from_percent(self.market, ticker, side, percent)
+            way = "below" if side == "sell" else "above"
+            derived = (
+                f"Copperline worked out the stop price: {fmt_pct(percent)} {way} {ticker}'s "
+                f"current {fmt_money(self.market.price(ticker))} is {fmt_money(stop)}."
+            )
+        kwargs = {"order_type": order_type, "limit_price": limit, "stop_price": stop}
         size_by, size = p.get("size_by"), dec(p.get("size", 0))
         if size_by == "shares":
-            return trade_card(self.conn, self.market, user_id, ticker, side, quantity=size)
-        if size_by == "dollars":
-            return trade_card(self.conn, self.market, user_id, ticker, side, amount=size)
-        if size_by == "fraction_of_position":
+            card = trade_card(self.conn, self.market, user_id, ticker, side, size, **kwargs)
+        elif size_by == "dollars":
+            card = trade_card(self.conn, self.market, user_id, ticker, side, amount=size, **kwargs)
+        elif size_by == "fraction_of_position":
             held = positions.get(ticker)
             if not held:
                 raise CardRefused(f"You don't hold any {ticker}.")
             if not Decimal("0") < size <= Decimal("1"):
                 raise CardRefused("A part of a position is between none and all of it.")
             quantity = dec(held["quantity"]) * size
-            return trade_card(self.conn, self.market, user_id, ticker, side, quantity=quantity)
-        raise CardRefused("Say how many shares, or how many dollars' worth.")
+            card = trade_card(self.conn, self.market, user_id, ticker, side, quantity, **kwargs)
+        else:
+            raise CardRefused("Say how many shares, or how many dollars' worth.")
+        card.derived = derived
+        return card
 
 
 def _json_check(calls: list[CallRecord]) -> dict:
@@ -282,6 +341,9 @@ def _auto_execute(conn, market, user_id: str, result: AgentResult) -> list[str]:
     done = 0
     for card in result.proposals:
         if card.kind != "trade" or not card.risk_ok:
+            continue
+        if card.order_type != "market":
+            card.note = "Auto-execute only carries out market orders, so this waits for you."
             continue
         if dec(card.estimated_total) > AUTO_MAX_ORDER:
             card.note = (
@@ -336,6 +398,22 @@ def _auto_execute(conn, market, user_id: str, result: AgentResult) -> list[str]:
     return notes
 
 
+def _dollars(text: str) -> Decimal | None:
+    m = re.search(r"\$\s?(\d[\d,]*(?:\.\d+)?)", text)
+    return Decimal(m.group(1).replace(",", "")) if m else None
+
+
+def _plain_number(text: str) -> str | None:
+    """A share count: a number that isn't a dollar amount, a percentage or an order number."""
+    m = re.search(r"(?<![$\d.,#])(\d+(?:\.\d+)?)(?![\d,]*\s*%)(?![\d.,])", text)
+    return m.group(1) if m else None
+
+
+def fmt_pct(value) -> str:
+    text = f"{dec(value):f}".rstrip("0").rstrip(".")
+    return f"{text}%"
+
+
 def _money(value: float, signed: bool = False) -> str:
     text = fmt_money(abs(value))
     if signed:
@@ -349,18 +427,17 @@ def _pct(value: float, signed: bool = False) -> str:
 
 EXPLANATIONS = {
     "stop": (
-        "A stop order waits until the price reaches a level you choose, then becomes a market "
-        "order. A sell stop below the current price is often used to limit a loss. Stop orders "
-        "arrive in a later Copperline update; for now only market orders are available."
+        "A stop order waits until the price reaches a level you choose, then fills there. A sell "
+        "stop below the current price is often used to limit a loss. Copperline also has "
+        "stop-limit orders; trailing stops aren't available."
     ),
     "limit": (
-        "A limit order only fills at your chosen price or better: a buy limit at or below it, "
-        "a sell limit at or above it. Limit orders arrive in a later Copperline update; for now "
-        "only market orders are available."
+        "A limit order only fills at your chosen price or better: a buy limit below the current "
+        "price, a sell limit above it. It waits in Orders & alerts until the price gets there."
     ),
     "market": (
-        "A market order fills straight away at the current simulated price. It's the order type "
-        "Copperline supports today, by number of shares or by dollar amount."
+        "A market order fills straight away at the current simulated price, by number of "
+        "shares or by dollar amount."
     ),
 }
 
@@ -446,18 +523,22 @@ class ScriptedCopper:
             r"could i|worth buying)\b",
         ):
             return self._advice(text, lower)
+        if has(lower, r"\btrailing\b"):
+            return self._trailing(text)
         if has(lower, r"\b(alert|notify)\b"):
-            return "Price alerts arrive in a later Copperline update.", []
-        if has(lower, r"\bopen orders?\b|\bcancel\b"):
-            return "Only market orders are available today, so there are no open orders.", []
-        if has(lower, r"\b(stop|limit|trailing)\b") or has(
+            return self._alert(text, lower)
+        if has(lower, r"\bopen orders?\b|\bmy orders\b"):
+            return self._open_orders(), []
+        if has(lower, r"\bcancel\b"):
+            return self._cancel(text)
+        if has(lower, r"\b(stop|limit)\b") or has(
             lower, r"\bif (it|the price) (drops|falls|rises|goes|hits|reaches)\b"
         ):
-            return (
-                "Only market orders are available today; limit and stop orders arrive in a later "
-                "Copperline update.",
-                [],
-            )
+            return self._conditional(text, lower)
+        if has(lower, r"\bwhy\b.*\b(down|up|fall|fell|drop|rise|rose|move|moving)\b") or has(
+            lower, r"\b(happen|happened|news|headlines?|events?)\b"
+        ):
+            return self._events(text, lower), []
         if has(lower, r"\b(buy|buying|sell|selling|purchase|get me)\b"):
             reply, cards = self._trades(text)
             return prefix + reply, cards
@@ -538,10 +619,24 @@ class ScriptedCopper:
         return self._describe_card(card), card
 
     def _describe_card(self, card: Proposal) -> str:
-        line = (
-            f"Order card: {card.side} {fmt_shares(card.quantity)} {card.ticker} at about "
-            f"{_money(card.estimated_price)} (about {_money(card.estimated_total)})."
-        )
+        if card.order_type != "market":
+            line = (
+                f"Order card ({TYPE_NAMES[card.order_type]}): "
+                + describe(
+                    card.side,
+                    card.quantity,
+                    card.ticker,
+                    card.order_type,
+                    card.limit_price,
+                    card.stop_price,
+                )
+                + f" (about {_money(card.estimated_total)})."
+            )
+        else:
+            line = (
+                f"Order card: {card.side} {fmt_shares(card.quantity)} {card.ticker} at about "
+                f"{_money(card.estimated_price)} (about {_money(card.estimated_total)})."
+            )
         if not card.risk_ok:
             line += f" Risk would reject it: {card.risk_reason}"
         return line
@@ -554,6 +649,150 @@ class ScriptedCopper:
         if last and has(last.content, r"\b(buy|buying|sell|selling)\b"):
             return self._trades(last.content.split("?")[0])
         return "What would you like me to set up?", []
+
+    # --- limit, stop and trailing-stop orders, alerts, cancels ------------------------------
+
+    def _conditional(self, text: str, lower: str) -> tuple[str, list[Proposal]]:
+        tickers = find_tickers(text)
+        price = _dollars(text)
+        if not tickers or price is None:
+            return (
+                "Tell me the ticker and the price, for example: buy 2 AMZN if it drops to $180, "
+                "or put a stop on my NVDA at $760.",
+                [],
+            )
+        ticker = tickers[0]
+        side = "sell" if has(lower, r"\b(sell|selling|stop on my)\b") else "buy"
+        if has(lower, r"\bstop\b") and not has(lower, r"\bbuy\b"):
+            side = "sell"
+        falls = has(lower, r"\b(drops|falls|dips|down to|below)\b")
+        if has(lower, r"\bstop.limit\b"):
+            order_type = "stop_limit"
+        elif has(lower, r"\bstop\b"):
+            order_type = "stop"
+        elif has(lower, r"\blimit\b"):
+            order_type = "limit"
+        elif side == "buy":
+            order_type = "limit" if falls else "stop"
+        else:
+            order_type = "stop" if falls else "limit"
+        quantity = _plain_number(text)
+        if quantity is None:
+            held = self.positions.get(ticker, {}).get("quantity")
+            if side == "sell" and held:
+                quantity = held
+            else:
+                return f"How many shares of {ticker} should the order be for?", []
+        prices = {"limit_price": price} if order_type == "limit" else {"stop_price": price}
+        if order_type == "stop_limit":
+            prices = {"stop_price": price, "limit_price": price}
+        try:
+            card = trade_card(
+                self.conn,
+                self.market,
+                self.user_id,
+                ticker,
+                side,
+                quantity,
+                order_type=order_type,
+                **prices,
+            )
+        except CardRefused as exc:
+            return self._refused(exc), []
+        return self._describe_card(card) + " Nothing happens until you approve it.", [card]
+
+    def _trailing(self, text: str) -> tuple[str, list[Proposal]]:
+        tickers = find_tickers(text)
+        percent = re.search(r"(\d+(?:\.\d+)?)\s*%", text)
+        line = "Trailing stops aren't available in Copperline."
+        if not tickers or not percent:
+            return f"{line} I can set up a plain stop at a price you choose instead.", []
+        ticker = tickers[0]
+        held = self.positions.get(ticker)
+        if not held:
+            return f"{line} You don't hold any {ticker}, so there's nothing to protect.", []
+        stop = stop_price_from_percent(self.market, ticker, "sell", percent.group(1))
+        try:
+            card = trade_card(
+                self.conn,
+                self.market,
+                self.user_id,
+                ticker,
+                "sell",
+                held["quantity"],
+                order_type="stop",
+                stop_price=stop,
+            )
+        except CardRefused as exc:
+            return f"{line} {self._refused(exc)}", []
+        return (
+            f"{line} Instead, here's a plain stop: sell {fmt_shares(card.quantity)} {ticker} if "
+            f"the price falls to {_money(stop)}, {percent.group(1)}% below "
+            f"{_money(self.context['prices'][ticker])}. Approve the card to place it.",
+            [card],
+        )
+
+    def _alert(self, text: str, lower: str) -> tuple[str, list[Proposal]]:
+        tickers = find_tickers(text)
+        price = _dollars(text)
+        if not tickers or price is None:
+            return (
+                "Which ticker, and at what price? For example: alert me if TSLA goes above $260.",
+                [],
+            )
+        below = has(lower, r"\b(below|under|drops|falls|dips|down)\b")
+        try:
+            card = alert_card(self.market, tickers[0], "below" if below else "above", price)
+        except CardRefused as exc:
+            return self._refused(exc), []
+        return (
+            f"Alert card: I'll let you know once if {card.ticker} goes {card.condition} "
+            f"{_money(card.alert_price)}. Approve it to set the alert; alerts never trade.",
+            [card],
+        )
+
+    def _open_orders(self) -> str:
+        mine = self.context.get("open_orders", [])
+        if not mine:
+            return "You don't have any open orders."
+        listed = "; ".join(o["description"] for o in mine)
+        return f"You have {len(mine)} open order{'s' if len(mine) > 1 else ''}: {listed}."
+
+    def _cancel(self, text: str) -> tuple[str, list[Proposal]]:
+        tickers = find_tickers(text)
+        number = re.search(r"#\s?(\d+)", text)
+        if not tickers and not number:
+            return "Which order should I cancel? " + self._open_orders(), []
+        try:
+            card = cancel_card(
+                self.conn,
+                self.user_id,
+                tickers[0] if tickers else "",
+                int(number.group(1)) if number else None,
+            )
+        except CardRefused as exc:
+            return self._refused(exc), []
+        return f"Cancel card: {card.note} Approve it to cancel the order.", [card]
+
+    # --- market events -------------------------------------------------------------------------
+
+    def _events(self, text: str, lower: str) -> str:
+        events = self.context.get("market_events", [])
+        tickers = find_tickers(text)
+        if has(lower, r"\b(my holdings|my positions|my portfolio|my stocks)\b") or not tickers:
+            held = set(self.positions)
+            events = [e for e in events if e["ticker"] in held]
+            if not events:
+                return "There are no logged market events for your holdings today."
+        else:
+            events = [e for e in events if e["ticker"] == tickers[0]]
+            if not events:
+                return f"There's no logged market event for {tickers[0]} today."
+        lines = [
+            f'{e["ticker"]} moved {e["move_pct"]:+.1f}% on a simulated headline: "{e["headline"]}".'
+            for e in events
+        ]
+        return " ".join(lines) + " Headlines in Copperline are simulated, not real news."
 
     # --- watchlist -----------------------------------------------------------------------------
 
@@ -588,6 +827,12 @@ class ScriptedCopper:
     # --- answers from the data -----------------------------------------------------------------
 
     def _simulated(self, text: str) -> tuple[str, list[Proposal]]:
+        if has(text.lower(), r"\b(headlines?|news|events?)\b"):
+            return (
+                "That headline is simulated: Copperline's market events and headlines are "
+                "fictional, made up by the simulator. Prices are simulated too.",
+                [],
+            )
         tickers = find_tickers(text)
         if tickers:
             price = self.context["prices"][tickers[0]]

@@ -1,7 +1,7 @@
-// Top-bar totals, Positions and History tabs.
+// Top-bar totals, the Positions tab and the portfolio tabs (Orders & alerts is in orders.js).
 
 import { getJSON } from "./api.js";
-import { money, pct, renderChange, shares, signedMoney, signedPct, timeOfDay } from "./format.js";
+import { money, pct, renderChange, shares, signedMoney, signedPct } from "./format.js";
 import { emit, on, state } from "./state.js";
 
 const $ = (id) => document.getElementById(id);
@@ -67,26 +67,6 @@ export async function loadPortfolio() {
   if (res.ok) emit("portfolio", res.data);
 }
 
-export async function loadHistory() {
-  const res = await getJSON("/api/orders");
-  if (!res.ok) return;
-  const rows = res.data.orders.map((o) => {
-    const tr = document.createElement("tr");
-    const label = `${o.side === "buy" ? "Buy" : "Sell"} ${o.ticker}`;
-    tr.append(
-      cell(timeOfDay(o.time)),
-      cell(label),
-      cell(shares(o.quantity), "r num"),
-      cell(money(o.price), "r num wide-only"),
-      cell(money(o.total), "r num"),
-    );
-    return tr;
-  });
-  $("history-body").replaceChildren(...rows);
-  $("history-table").hidden = rows.length === 0;
-  $("history-empty").hidden = rows.length > 0;
-}
-
 function initTabs() {
   const tabs = [...document.querySelectorAll('.portfolio-panel [role="tab"]')];
   const activate = (tab, focus = false) => {
@@ -111,11 +91,8 @@ function initTabs() {
 export function init() {
   initTabs();
   on("portfolio", setPortfolio);
-  on("filled", loadHistory);
-  on("reset", () => {
-    loadPortfolio();
-    loadHistory();
-  });
+  on("reset", loadPortfolio);
+  on("notices", loadPortfolio);
   // Values follow live prices; the server computes every figure.
   window.setInterval(() => {
     if (document.visibilityState === "visible") loadPortfolio();

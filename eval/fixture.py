@@ -10,7 +10,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from app import portfolio
+from app import orders, portfolio
 from app.db import connect
 from app.market import Market
 from app.trading import place_market_order, portfolio_metrics
@@ -25,6 +25,17 @@ HISTORY_TRADES = (
     ("MSFT", 5, 400, 430),
     ("AMZN", 5, 190, 180),
     ("TSLA", 4, 260, 235),
+)
+# open_orders: the plan's two open orders (questions 28 and 29), placed through the engine.
+OPEN_ORDERS = (
+    {"ticker": "AMZN", "side": "buy", "order_type": "limit", "quantity": 2, "limit_price": 180},
+    {"ticker": "NVDA", "side": "sell", "order_type": "stop", "quantity": 5, "stop_price": 760},
+)
+# nvda_event: a negative simulated event on NVDA (held) and a positive one on TSLA (on the
+# watchlist, not held), injected after the prices are frozen (questions 61-63).
+EVENTS = (
+    ("NVDA", -4.0, "NVDA slips after a product launch is delayed"),
+    ("TSLA", 3.0, "TSLA climbs after a new product announcement"),
 )
 FIXTURES = ("standard", "history", "open_orders", "nvda_event")
 
@@ -50,9 +61,6 @@ class Fixture:
 def build(kind: str = "standard", seed: int = 11) -> Fixture:
     if kind not in FIXTURES:
         raise ValueError(f"Unknown fixture: {kind}")
-    if kind in ("open_orders", "nvda_event"):
-        raise FixtureNotBuilt(f"The {kind} fixture needs a feature that isn't built yet.")
-
     directory = Path(tempfile.mkdtemp(prefix="copperline-eval-"))
     conn = connect(str(directory / "eval.db"))
     market = Market(seed=seed)
@@ -70,6 +78,13 @@ def build(kind: str = "standard", seed: int = 11) -> Fixture:
         place_market_order(conn, market, user_id, ticker, "buy", quantity=qty)
     market.freeze(EVAL_PRICES)
 
+    if kind == "open_orders":
+        for order in OPEN_ORDERS:
+            orders.place_order(conn, market, user_id, **order)
+    if kind == "nvda_event":
+        for ticker, move, headline in EVENTS:
+            market.apply_event(ticker, move, headline)
+
     return Fixture(conn, market, user_id, facts(conn, market, user_id), directory)
 
 
@@ -81,6 +96,8 @@ def facts(conn: sqlite3.Connection, market: Market, user_id: str) -> dict:
         "position": {p["ticker"]: p for p in m["positions"]},
         "price": {t: float(p) for t, p in market.prices().items()},
         "watchlist": portfolio.watchlist(conn, user_id),
+        "open_orders": orders.open_orders(conn, user_id),
+        "events": [{"ticker": e["ticker"], "headline": e["headline"]} for e in market.events()],
     }
 
 
@@ -95,5 +112,7 @@ def snapshot(conn: sqlite3.Connection, market: Market, user_id: str) -> dict:
         "positions": {p["ticker"]: p["quantity"] for p in m["positions"]},
         "watchlist": portfolio.watchlist(conn, user_id),
         "filled_orders": filled,
+        "open_orders": [o["id"] for o in orders.open_orders(conn, user_id)],
+        "alerts": [a["id"] for a in orders.list_alerts(conn, user_id)],
         "figures": facts(conn, market, user_id),
     }

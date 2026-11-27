@@ -24,14 +24,28 @@ function el(tag, className, text) {
   return node;
 }
 
+const TYPE_NAMES = { limit: "limit", stop: "stop", stop_limit: "stop-limit" };
+
 function cardTitle(card) {
   if (card.kind === "watchlist") {
     return card.action === "add"
       ? `Add ${card.ticker} to watchlist`
       : `Remove ${card.ticker} from watchlist`;
   }
+  if (card.kind === "alert") return `Alert when ${card.ticker} goes ${card.condition} ${money(card.alert_price)}`;
+  if (card.kind === "cancel") return `Cancel order #${card.target_order_id} (${card.ticker})`;
   const verb = card.side === "buy" ? "Buy" : "Sell";
-  return `${verb} ${shares(card.quantity)} ${card.ticker}`;
+  const type = TYPE_NAMES[card.order_type] ? ` (${TYPE_NAMES[card.order_type]})` : "";
+  return `${verb} ${shares(card.quantity)} ${card.ticker}${type}`;
+}
+
+function kindLabel(card) {
+  if (card.kind === "watchlist") return ["Watchlist", "watch"];
+  if (card.kind === "alert") return ["Alert", "watch"];
+  if (card.kind === "cancel") return ["Cancel", "watch"];
+  const verb = card.side === "buy" ? "Buy" : "Sell";
+  const type = TYPE_NAMES[card.order_type];
+  return [type ? `${verb} ${type}` : verb, card.side];
 }
 
 function statusLine(card) {
@@ -39,7 +53,7 @@ function statusLine(card) {
   if (card.status === "approved" && card.auto) text = "Done by auto-execute";
   if (card.status === "approved" && card.order_id) text += ` · order #${card.order_id}`;
   if (card.status === "failed" && card.reason) text += `: ${card.reason}`;
-  if (card.status === "proposed" && card.note) text += `. ${card.note}`;
+  if (card.status === "proposed" && card.note && card.kind !== "cancel") text += `. ${card.note}`;
   return text;
 }
 
@@ -50,23 +64,35 @@ function renderCard(card) {
   article.setAttribute("aria-label", `Order card: ${title}`);
 
   const head = el("div", "card-head");
-  const kind = el("span", `card-kind ${card.kind === "trade" ? card.side : "watch"}`);
-  kind.textContent = card.kind === "trade" ? (card.side === "buy" ? "Buy" : "Sell") : "Watchlist";
-  head.append(kind, el("strong", "card-title", title.replace(/^(Buy|Sell) /, "")));
+  const [label, tone] = kindLabel(card);
+  const kind = el("span", `card-kind ${tone}`, label);
+  const short = card.kind === "trade" ? title.replace(/^(Buy|Sell) /, "").replace(/ \(.*\)$/, "") : title;
+  head.append(kind, el("strong", "card-title", short));
   if (card.name) head.append(el("span", "card-name", card.name));
   article.append(head);
 
-  if (card.kind === "trade") {
-    const figures = el("dl", "card-figures");
-    const add = (label, value) => {
-      const div = el("div");
-      div.append(el("dt", "", label), el("dd", "num", value));
-      figures.append(div);
-    };
+  const figures = el("dl", "card-figures");
+  const add = (label, value) => {
+    const div = el("div");
+    div.append(el("dt", "", label), el("dd", "num", value));
+    figures.append(div);
+  };
+  if (card.kind === "alert") {
+    add("Alert when", `${card.condition} ${money(card.alert_price)}`);
     add("Price now", money(card.estimated_price));
-    add(card.side === "buy" ? "Estimated cost" : "Estimated proceeds", money(card.estimated_total));
+    article.append(figures, el("p", "card-note", "An alert tells you once; it never trades."));
+  }
+  if (card.kind === "cancel" && card.note) article.append(el("p", "card-note", card.note));
+  if (card.kind === "trade") {
+    const pending = card.order_type && card.order_type !== "market";
+    if (!pending) add("Price now", money(card.estimated_price));
+    if (card.stop_price) add("Stop price", money(card.stop_price));
+    if (card.limit_price) add("Limit price", money(card.limit_price));
+    const at = pending ? " at that price" : "";
+    add((card.side === "buy" ? "Estimated cost" : "Estimated proceeds") + at, money(card.estimated_total));
     if (card.amount) add("You asked for", money(card.amount));
     article.append(figures);
+    if (card.derived) article.append(el("p", "card-note", card.derived));
     const risk = el("p", `card-risk ${card.risk_ok ? "ok" : "bad"}`);
     risk.textContent = card.risk_ok
       ? "Risk check passed."
@@ -118,6 +144,7 @@ async function approve(card, article, button) {
   if (res.data.portfolio) emit("portfolio", res.data.portfolio);
   if (res.data.order) emit("filled", res.data.order);
   if (res.data.watchlist_changed) emit("watchlist-changed");
+  if (res.data.orders_changed) emit("orders-changed");
 }
 
 async function decline(card, article) {
@@ -135,7 +162,14 @@ async function decline(card, article) {
 function edit(card, article, button) {
   // The order ticket opens with the card's details; the card stays until approved or declined.
   emit("select", { ticker: card.ticker });
-  emit("open-ticket", { side: card.side, quantity: card.quantity, opener: button });
+  emit("open-ticket", {
+    side: card.side,
+    quantity: card.quantity,
+    orderType: card.order_type || "market",
+    limitPrice: card.limit_price,
+    stopPrice: card.stop_price,
+    opener: button,
+  });
   announce(`Order ticket filled in: ${cardTitle(card)}. Check it, then place the order.`);
 }
 

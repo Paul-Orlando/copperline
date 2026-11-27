@@ -36,8 +36,9 @@ def test_approve_a_trade_card(visitor):
     expect(page.locator("#announcer")).to_have_text("Bought 2 AAPL at $190.00 ($380.00).")
     expect(page.locator("#positions-body")).to_contain_text("AAPL")
     expect(page.locator("#ticket-cash")).to_have_text("$9,620.00")
-    page.get_by_role("tab", name="History").click()
+    page.get_by_role("tab", name="Orders & alerts").click()
     expect(page.locator("#history-body")).to_contain_text("Buy AAPL")
+    expect(page.locator("#history-body")).to_contain_text("Filled")
     assert visitor.errors == []
 
 

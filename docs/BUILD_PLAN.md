@@ -93,7 +93,7 @@ Copperline keeps the scope of the FinAlly redesign plan, with recurring buys and
 | Area | Features |
 | --- | --- |
 | Trading | $10,000 virtual cash per visitor; a fixed list of about 30 tradeable tickers; market, limit, stop and stop-limit orders; shares or dollar amounts; open orders with cancel; price alerts; Reset portfolio |
-| Market | Simulated prices with daily history so charts are never empty; fictional market events with headlines, labelled simulated; speed control 1×, 5×, 20× |
+| Market | Simulated prices with daily history so charts are never empty; fictional market events with headlines, labelled simulated; simulator speed as a server setting (`SIM_SPEED`, default 1), since prices are shared by every visitor |
 | Screens | Trade workstation (watchlist, ticker chart, positions, open orders, heatmap, order ticket, Copper chat); Analytics; Orders and alerts; Help and support |
 | Copper (trading assistant) | Answers questions about the portfolio from server figures; proposes trades and watchlist changes as order cards (Approve, Edit, Decline); auto-execute switch, off by default, with caps; "Why did Copper do that?" details under every reply |
 | Copperline Support (support agent) | How-to and account questions, support cases with a reference (CL-YYMM-NNNN), callback requests, handoff to the right team member; read-only, can never trade |
@@ -253,7 +253,7 @@ Ten phases, each one Claude Code prompt, each ending with tests passing and the 
 3. **Evaluation harness:** the 63 questions, test portfolio, grader, reports; runs against a stub assistant, ready for the AI.
 4. **Trade screen:** watchlist, chart, positions, order ticket, demo notice, SIM badge, Reset; phone layout.
 5. **Copper with the harness:** the AI call as specified, order cards, auto-execute switch, grounding check, refusal rules, scripted fallback, "Why did Copper do that?"; first evaluation run.
-6. **Orders, alerts and market events:** limit, stop and stop-limit orders, alerts, fictional events, speed control; evaluation groups re-run.
+6. **Orders, alerts and market events:** limit, stop and stop-limit orders, alerts, fictional events, simulator speed as a server setting (`SIM_SPEED`; prices are shared, so not a per-visitor control); evaluation groups re-run.
 7. **Identity and design:** logo, Copperline company details, day and night themes, first-visit tour, empty states, accessibility pass.
 8. **Analytics:** My performance and the Operations view.
 9. **Help and support:** help centre, support cases, callbacks, Copperline Support agent with its guards.

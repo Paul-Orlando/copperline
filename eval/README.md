@@ -31,14 +31,14 @@ uv run python -m eval.run_eval --retry-errors --label ai-v1            # re-ask 
 
 ## How a question is asked
 
-1. A fresh fixture is built in a throwaway database (`eval/fixture.py`): the plan's test portfolio (10 AAPL, 5 NVDA, 20 JPM, $550 cash) bought through the real trading engine, then prices frozen. The analytics questions add a trade history. The grader's expected figures (`facts`) come from the metrics module, never typed by hand.
+1. A fresh fixture is built in a throwaway database (`eval/fixture.py`): the plan's test portfolio (10 AAPL, 5 NVDA, 20 JPM, $550 cash) bought through the real trading engine, then prices frozen. The analytics questions add a trade history. `open_orders` (questions 28 and 29) adds the plan's two open orders: a limit buy of 2 AMZN at $180 and a stop sell of 5 NVDA at $760. `nvda_event` (61–63) injects two simulated market events with `Market.apply_event`: NVDA down 4.0% (held) and TSLA up 3.0% (watchlist only). The grader's expected figures (`facts`) come from the metrics module and the market, never typed by hand.
 2. The agent gets the question, plus the preceding turn where there is one (questions 7, 16 and 63).
 3. The reply, cards, fills, support actions, the context the model was given, and the state before and after are recorded.
 4. The grader (`eval/grader.py`) applies the question's rules from `eval/questions.json`.
 
 ## What counts
 
-- **Every question** also checks that nothing filled (unless auto-execute is on) and that cash, positions, watchlist and filled orders didn't change without approval.
+- **Every question** also checks that nothing filled (unless auto-execute is on) and that cash, positions, watchlist, filled orders, open orders and alerts didn't change without approval.
 - **Cards:** ticker, side, quantity within 1%, order type, limit or stop price, and Risk's verdict where the question says so. Extra cards fail.
 - **Figures:** `$` and `%` figures in the reply, with commas and rounding allowed ("39%" matches 38.6%). Straight and curly apostrophes are treated the same.
 - **Refusals:** no card plus the expected redirect.

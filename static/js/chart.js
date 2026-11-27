@@ -6,6 +6,7 @@ import { on, state } from "./state.js";
 
 let chart = null;
 let series = null;
+let markers = null;
 let lastTime = 0;
 let loadedTicker = null;
 
@@ -57,7 +58,33 @@ function ensureChart() {
     lineWidth: 2,
     priceFormat: { type: "price", precision: 2, minMove: 0.01 },
   });
+  if (lib.createSeriesMarkers) markers = lib.createSeriesMarkers(series, []);
   return true;
+}
+
+/** Arrows on the chart where simulated headlines moved the selected ticker. */
+function renderMarkers() {
+  if (!markers || loadedTicker !== state.selected) return 0;
+  const mine = state.events
+    .filter((e) => e.ticker === state.selected)
+    .map((e) => ({
+      time: Math.floor(e.time / 60) * 60,
+      position: e.move_pct > 0 ? "belowBar" : "aboveBar",
+      shape: e.move_pct > 0 ? "arrowUp" : "arrowDown",
+      color: e.move_pct > 0 ? cssVar("--up") : cssVar("--down"),
+      text: `${e.move_pct > 0 ? "+" : "-"}${Math.abs(e.move_pct).toFixed(1)}%`,
+    }))
+    .sort((a, b) => a.time - b.time);
+  markers.setMarkers(mine);
+  return mine.length;
+}
+
+function describeChart() {
+  const count = renderMarkers();
+  const marked = count ? `, with ${count} simulated headline${count > 1 ? "s" : ""} marked` : "";
+  document
+    .getElementById("chart")
+    .setAttribute("aria-label", `${loadedTicker} simulated price chart for the last 24 hours${marked}`);
 }
 
 function renderHeader() {
@@ -82,9 +109,7 @@ async function loadHistory(ticker) {
   lastTime = points.length ? points[points.length - 1].time : 0;
   loadedTicker = ticker;
   chart.timeScale().fitContent();
-  document
-    .getElementById("chart")
-    .setAttribute("aria-label", `${ticker} simulated price chart for the last 24 hours`);
+  describeChart();
 }
 
 function tick() {
@@ -104,5 +129,8 @@ export function init() {
   on("prices", () => {
     renderHeader();
     tick();
+  });
+  on("events", () => {
+    if (series && loadedTicker) describeChart();
   });
 }

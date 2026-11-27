@@ -45,6 +45,7 @@ class Proposal:
     auto_executed: bool | None = None  # filled by auto-execute, within its caps
     fill: dict | None = None
     note: str | None = None  # why auto-execute left it for approval, or why it failed
+    derived: str | None = None  # a figure the server worked out for the card (a stop from a %)
 
     def as_dict(self) -> dict:
         return {k: v for k, v in asdict(self).items() if v is not None}

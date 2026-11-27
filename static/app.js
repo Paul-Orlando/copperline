@@ -4,9 +4,12 @@ import { getJSON } from "./js/api.js";
 import * as chart from "./js/chart.js";
 import * as copper from "./js/copper.js";
 import * as dialogs from "./js/dialogs.js";
+import * as news from "./js/news.js";
+import * as orders from "./js/orders.js";
 import * as portfolio from "./js/portfolio.js";
 import { emit, on, phoneQuery, state } from "./js/state.js";
 import * as ticket from "./js/ticket.js";
+import { toast } from "./js/toast.js";
 import * as watchlist from "./js/watchlist.js";
 
 function setView(view) {
@@ -42,11 +45,22 @@ function applyPrices(payload) {
     state.names.set(quote.ticker, quote.name);
   }
   emit("prices");
+  emit("market-events", payload.last_event_id);
+}
+
+/** This visitor's notifications: alerts triggered and orders filled or failed, sent once. */
+function applyNotices(payload) {
+  for (const notice of payload.notices) {
+    const kind = notice.kind === "order_failed" ? "error" : notice.kind === "alert" ? "alert" : "ok";
+    toast(notice.message, { kind, urgent: notice.kind === "order_failed" });
+  }
+  emit("notices", payload.notices);
 }
 
 function connectStream() {
   const source = new EventSource("/api/stream/prices");
   source.addEventListener("prices", (event) => applyPrices(JSON.parse(event.data)));
+  source.addEventListener("notices", (event) => applyNotices(JSON.parse(event.data)));
   // EventSource reconnects by itself after a dropped connection.
 }
 
@@ -57,6 +71,8 @@ async function boot() {
   chart.init();
   portfolio.init();
   ticket.init();
+  orders.init();
+  news.init();
   copper.init();
   on("select", select);
 
@@ -69,7 +85,8 @@ async function boot() {
   await Promise.all([
     watchlist.load(),
     portfolio.loadPortfolio(),
-    portfolio.loadHistory(),
+    orders.loadAll(),
+    news.load(),
     copper.load(),
   ]);
   select({ ticker: state.watchlist[0] || "AAPL" });

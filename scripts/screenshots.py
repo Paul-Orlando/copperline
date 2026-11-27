@@ -3,7 +3,8 @@
     uv run python -m scripts.screenshots
 
 Runs the app on a local port with a throwaway database and a seeded (simulated) market, buys a
-few positions as a guest visitor, then captures each screen. Copper talks to the tests' scripted
+few positions as a guest visitor, places a limit order and an alert, injects two simulated
+market events, then captures each screen. Copper talks to the tests' scripted
 fake model (tests/fakes.py), so nothing calls the real AI and the replies are the same every time.
 """
 
@@ -40,6 +41,8 @@ def serve(db_path: str) -> tuple[uvicorn.Server, threading.Thread, str]:
     )
     market = Market(seed=5)
     market.freeze()  # still prices, so every screenshot shows the same figures
+    market.apply_event("NVDA", 3.4, "NVDA gains as demand beats expectations")
+    market.apply_event("JPM", -2.6, "JPM falls on a weak quarterly update")
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_market] = lambda: market
     fake = FakeModel(respond=scripted_respond).client(ai_settings())
@@ -52,6 +55,21 @@ def serve(db_path: str) -> tuple[uvicorn.Server, threading.Thread, str]:
     while not server.started:
         time.sleep(0.05)
     return server, thread, f"http://127.0.0.1:{port}"
+
+
+def place_limit_and_alert(page: Page) -> None:
+    page.locator('#watchlist .watch-row[data-ticker="AMZN"] .watch-select').click()
+    page.get_by_label("Order type").select_option("limit")
+    page.get_by_role("textbox", name="Shares", exact=True).fill("3")
+    page.get_by_role("textbox", name="Limit price").fill("170")
+    page.get_by_role("button", name="Buy AMZN").click()
+    expect(page.locator("#ticket-message")).to_contain_text("Limit order placed")
+    page.get_by_label("Order type").select_option("market")
+    page.get_by_role("tab", name="Orders & alerts").click()
+    page.get_by_role("combobox", name="Ticker", exact=True).fill("TSLA")
+    page.get_by_role("textbox", name="Price", exact=True).fill("275")
+    page.get_by_role("button", name="Add alert").click()
+    expect(page.locator("#alerts-list")).to_contain_text("TSLA")
 
 
 def open_page(page: Page) -> None:
@@ -86,12 +104,17 @@ def main() -> None:
                 page = desktop.new_page()
                 open_page(page)
                 buy_positions(page)
+                place_limit_and_alert(page)
                 ask_copper(page, "How am I doing?")
                 ask_copper(page, "Buy $500 of MSFT")
                 page.locator('#watchlist .watch-row[data-ticker="NVDA"] .watch-select').click()
                 page.wait_for_timeout(500)
                 page.screenshot(path=OUT / "desktop.png")
                 print(f"Wrote {OUT / 'desktop.png'}")
+                page.get_by_role("tab", name="Orders & alerts").click()
+                page.wait_for_timeout(300)
+                page.screenshot(path=OUT / "desktop-orders.png")
+                print(f"Wrote {OUT / 'desktop-orders.png'}")
 
                 # The phone shares the desktop visitor's cookie, so it shows the same portfolio.
                 phone = browser.new_context(
@@ -111,6 +134,11 @@ def main() -> None:
                     path = OUT / f"phone-{view}.png"
                     page.screenshot(path=path)
                     print(f"Wrote {path}")
+                page.locator('.tabbar button[data-view="portfolio"]').click()
+                page.get_by_role("tab", name="Orders & alerts").click()
+                page.wait_for_timeout(300)
+                page.screenshot(path=OUT / "phone-orders.png", full_page=True)
+                print(f"Wrote {OUT / 'phone-orders.png'}")
                 browser.close()
         finally:
             server.should_exit = True

@@ -70,9 +70,14 @@
           <button type="button" class="btn btn-sell" data-open-ticket="sell">Sell</button>
         </div>
       </div>
+      <section class="news" aria-labelledby="news-heading">
+        <h3 id="news-heading" class="news-heading">Market events <span class="news-sub">simulated headlines, not real news</span></h3>
+        <ul id="news-list" class="news-list"></ul>
+        <p id="news-empty" class="news-empty">No simulated headlines yet today.</p>
+      </section>
       <div id="chart" class="chart" role="img" aria-label="Price chart"></div>
       <p class="chart-credit small muted">
-        Simulated prices, last 24 hours in 1-minute steps.
+        Simulated prices, last 24 hours in 1-minute steps. Arrows mark simulated headlines.
         <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">Charting by TradingView</a>
       </p>
     </section>
@@ -87,8 +92,8 @@
       <div class="tabs" role="tablist" aria-label="Portfolio">
         <button type="button" role="tab" id="tab-positions" aria-selected="true"
                 aria-controls="panel-positions">Positions</button>
-        <button type="button" role="tab" id="tab-history" aria-selected="false"
-                aria-controls="panel-history" tabindex="-1">History</button>
+        <button type="button" role="tab" id="tab-orders" aria-selected="false"
+                aria-controls="panel-orders" tabindex="-1">Orders &amp; alerts <span id="orders-count" class="count"></span></button>
       </div>
       <div role="tabpanel" id="panel-positions" class="tabpanel" aria-labelledby="tab-positions" tabindex="0">
         <table id="positions-table" class="data-table" hidden>
@@ -107,20 +112,66 @@
         </table>
         <p id="positions-empty" class="empty">No positions yet. Pick a ticker and use the order ticket.</p>
       </div>
-      <div role="tabpanel" id="panel-history" class="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
-        <table id="history-table" class="data-table" hidden>
-          <thead>
-            <tr>
-              <th scope="col">Time</th>
-              <th scope="col">Order</th>
-              <th scope="col" class="r">Shares</th>
-              <th scope="col" class="r wide-only">Price</th>
-              <th scope="col" class="r">Total</th>
-            </tr>
-          </thead>
-          <tbody id="history-body"></tbody>
-        </table>
-        <p id="history-empty" class="empty">No trades yet. Your fills will appear here.</p>
+      <div role="tabpanel" id="panel-orders" class="tabpanel orders-panel" aria-labelledby="tab-orders" tabindex="0" hidden>
+        <section aria-labelledby="open-orders-heading">
+          <h3 id="open-orders-heading" class="sub-title">Open orders</h3>
+          <table id="open-orders-table" class="data-table" hidden>
+            <thead>
+              <tr>
+                <th scope="col">Order</th>
+                <th scope="col">Type</th>
+                <th scope="col" class="r">Shares</th>
+                <th scope="col" class="r">Price</th>
+                <th scope="col" class="wide-only">Placed</th>
+                <th scope="col"><span class="visually-hidden">Cancel</span></th>
+              </tr>
+            </thead>
+            <tbody id="open-orders-body"></tbody>
+          </table>
+          <p id="open-orders-empty" class="empty">No open orders. Choose Limit, Stop or Stop-limit in the order ticket to place one.</p>
+        </section>
+        <section aria-labelledby="alerts-heading">
+          <h3 id="alerts-heading" class="sub-title">Price alerts</h3>
+          <form id="alert-form" class="alert-form" autocomplete="off" novalidate>
+            <div>
+              <label for="alert-ticker" class="small-label">Ticker</label>
+              <input id="alert-ticker" name="ticker" list="ticker-options" maxlength="40">
+            </div>
+            <div>
+              <label for="alert-condition" class="small-label">When the price is</label>
+              <select id="alert-condition" name="condition">
+                <option value="above">Above</option>
+                <option value="below">Below</option>
+              </select>
+            </div>
+            <div>
+              <label for="alert-price" class="small-label">Price</label>
+              <input id="alert-price" name="price" type="text" inputmode="decimal" placeholder="$0.00"
+                     aria-describedby="alert-message">
+            </div>
+            <button type="submit" class="btn">Add alert</button>
+          </form>
+          <p id="alert-message" class="form-message" aria-live="polite"></p>
+          <ul id="alerts-list" class="alerts-list"></ul>
+          <p id="alerts-empty" class="empty">No alerts. An alert tells you once when a price crosses your level; it never trades.</p>
+        </section>
+        <section aria-labelledby="history-heading">
+          <h3 id="history-heading" class="sub-title">Order history</h3>
+          <table id="history-table" class="data-table" hidden>
+            <thead>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">Order</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="r">Shares</th>
+                <th scope="col" class="r wide-only">Price</th>
+                <th scope="col" class="r">Total</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+          <p id="history-empty" class="empty">No orders yet. Fills, cancelled and failed orders appear here.</p>
+        </section>
       </div>
     </section>
 
@@ -147,9 +198,32 @@
             <label for="mode-dollars" class="seg">Dollars</label>
           </fieldset>
           </div>
-          <label for="ticket-qty" id="ticket-qty-label" class="small-label">Shares</label>
-          <input id="ticket-qty" name="quantity" type="text" inputmode="decimal" autocomplete="off"
-                 placeholder="0" aria-describedby="ticket-message">
+          <div class="ticket-grid">
+            <div>
+              <label for="ticket-type" class="small-label">Order type</label>
+              <select id="ticket-type" name="order_type" aria-describedby="ticket-type-help">
+                <option value="market">Market</option>
+                <option value="limit">Limit</option>
+                <option value="stop">Stop</option>
+                <option value="stop_limit">Stop-limit</option>
+              </select>
+            </div>
+            <div>
+              <label for="ticket-qty" id="ticket-qty-label" class="small-label">Shares</label>
+              <input id="ticket-qty" name="quantity" type="text" inputmode="decimal" autocomplete="off"
+                     placeholder="0" aria-describedby="ticket-message">
+            </div>
+            <div id="ticket-stop-field" hidden>
+              <label for="ticket-stop" class="small-label">Stop price</label>
+              <input id="ticket-stop" name="stop_price" type="text" inputmode="decimal" autocomplete="off"
+                     placeholder="$0.00" aria-describedby="ticket-message">
+            </div>
+            <div id="ticket-limit-field" hidden>
+              <label for="ticket-limit" class="small-label">Limit price</label>
+              <input id="ticket-limit" name="limit_price" type="text" inputmode="decimal" autocomplete="off"
+                     placeholder="$0.00" aria-describedby="ticket-message">
+            </div>
+          </div>
           <dl class="ticket-figures">
             <div><dt>Market price</dt><dd id="ticket-price" class="num">—</dd></div>
             <div><dt id="ticket-estimate-label">Estimated cost</dt><dd id="ticket-estimate" class="num">—</dd></div>
@@ -158,7 +232,7 @@
           </dl>
           <p id="ticket-message" class="ticket-message" aria-live="polite"></p>
           <button type="submit" id="ticket-submit" class="btn btn-primary btn-block">Buy</button>
-          <p class="small muted">Market order at the current simulated price. Fractional shares to 4 decimal places.</p>
+          <p id="ticket-type-help" class="small muted">Market order at the current simulated price. Fractional shares to 4 decimal places.</p>
         </form>
       </section>
 
@@ -203,6 +277,7 @@
   </nav>
 
   <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+  <div id="toasts" class="toasts"></div>
   <div id="announcer" class="visually-hidden" aria-live="polite"></div>
   <div id="alerter" class="visually-hidden" role="alert"></div>
 
@@ -230,7 +305,7 @@
 
   <dialog id="reset-dialog" aria-labelledby="reset-heading" aria-describedby="reset-body">
     <h2 id="reset-heading">Reset your portfolio?</h2>
-    <p id="reset-body">This clears your positions and history and puts you back to $10,000 virtual cash with the default watchlist.</p>
+    <p id="reset-body">This clears your positions, open orders, alerts and history and puts you back to $10,000 virtual cash with the default watchlist.</p>
     <div class="dialog-actions">
       <button type="button" id="reset-cancel" class="btn">Cancel</button>
       <button type="button" id="reset-confirm" class="btn btn-primary">Reset portfolio</button>

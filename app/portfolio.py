@@ -80,10 +80,13 @@ def remove_from_watchlist(conn: sqlite3.Connection, user_id: str, ticker: str) -
 
 
 def reset(conn: sqlite3.Connection, user_id: str) -> None:
-    """Back to $10,000 cash, no positions or orders, and the default watchlist."""
+    """Back to $10,000 cash, no positions, orders (open or past) or alerts, and the default
+    watchlist. The trade log stays, so the trades-an-hour limit carries on counting."""
     with transaction(conn):
         conn.execute("DELETE FROM positions WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM orders WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM alerts WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM notifications WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM watchlist WHERE user_id = ?", (user_id,))
         conn.execute("UPDATE users SET cash = ? WHERE user_id = ?", (float(STARTING_CASH), user_id))
         _add_default_watchlist(conn, user_id)

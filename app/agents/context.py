@@ -8,7 +8,7 @@ the model never calculates.
 import sqlite3
 from decimal import Decimal
 
-from app import portfolio
+from app import orders, portfolio
 from app.agents.grounding import numbers_typed
 from app.market import Market
 from app.money import cents, dec
@@ -35,17 +35,24 @@ def copper_context(
     for pos in metrics["positions"]:
         pos["name"] = TICKERS[pos["ticker"]].name
         pos["cash_after_selling_all"] = float(cents(cash + dec(pos["value"])))
+    watchlist = portfolio.watchlist(conn, user_id)
+    held = [p["ticker"] for p in metrics["positions"]]
     context = {
         "simulated": True,
         "portfolio": metrics,
         "prices": {t: float(p) for t, p in market.prices().items()},
-        "watchlist": portfolio.watchlist(conn, user_id),
+        "watchlist": watchlist,
+        "open_orders": [_open_order(o) for o in orders.open_orders(conn, user_id)],
+        "alerts": [_alert(a) for a in orders.active_alerts(conn, user_id)],
+        # Today's simulated market events (fictional headlines) for held and watchlist tickers.
+        "market_events": [_event(e) for e in market.events(dict.fromkeys(held + watchlist))],
         "tradeable_tickers": list(TICKERS),
         "ticker_names": {t: TICKERS[t].name for t in TICKERS},
         "rules": {
             "starting_cash": float(STARTING_CASH),
             "position_limit_pct": float(POSITION_LIMIT_PCT),
-            "order_types_available": ["market"],
+            "order_types_available": ["market", "limit", "stop", "stop_limit"],
+            "trailing_stops_available": False,
             "auto_execute": auto_execute,
             "auto_execute_max_per_order": float(AUTO_MAX_ORDER),
             "auto_execute_max_orders_per_message": AUTO_MAX_PER_MESSAGE,
@@ -55,3 +62,39 @@ def copper_context(
     if typed:
         context["visitor_figures"] = typed
     return context
+
+
+def _open_order(o: dict) -> dict:
+    out = {
+        "order_id": o["id"],
+        "ticker": o["ticker"],
+        "side": o["side"],
+        "quantity": o["quantity"],
+        "order_type": o["type"],
+        "description": o["description"],
+    }
+    for key in ("limit_price", "stop_price"):
+        if o[key] is not None:
+            out[key] = o[key]
+    return out
+
+
+def _alert(a: dict) -> dict:
+    return {
+        "alert_id": a["id"],
+        "ticker": a["ticker"],
+        "condition": a["condition"],
+        "price": a["price"],
+    }
+
+
+def _event(e: dict) -> dict:
+    return {
+        "ticker": e["ticker"],
+        "headline": e["headline"],
+        "move_pct": e["move_pct"],
+        "direction": e["direction"],
+        "price_before": e["price_before"],
+        "price_after": e["price_after"],
+        "label": e["label"],
+    }

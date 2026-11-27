@@ -11,7 +11,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from app import portfolio
+from app import orders, portfolio
 from app.agents import copper
 from app.agents.base import AgentResult, Turn
 from app.agents.context import AUTO_MAX_ORDER, AUTO_MAX_PER_MESSAGE
@@ -201,6 +201,13 @@ def _card_view(row: sqlite3.Row) -> dict:
         "quantity": card.get("quantity"),
         "amount": card.get("amount"),
         "action": card.get("action"),
+        "order_type": card.get("order_type", "market"),
+        "limit_price": card.get("limit_price"),
+        "stop_price": card.get("stop_price"),
+        "condition": card.get("condition"),
+        "alert_price": card.get("alert_price"),
+        "target_order_id": card.get("order_id") if row["kind"] == "cancel" else None,
+        "derived": card.get("derived"),
         "estimated_price": card.get("estimated_price"),
         "estimated_total": card.get("estimated_total"),
         "risk_ok": card.get("risk_ok"),
@@ -298,7 +305,35 @@ def approve_card(conn: sqlite3.Connection, market: Market, user_id: str, card_id
     row = _claim(conn, user_id, card_id)
     card = json.loads(row["card"])
     result: dict = {}
-    if row["kind"] == "trade":
+    if row["kind"] == "trade" and card.get("order_type", "market") != "market":
+        _approve_pending(conn, market, user_id, card_id, row, card, result)
+    elif row["kind"] == "alert":
+        try:
+            alert = orders.create_alert(
+                conn, market, user_id, row["ticker"], card["condition"], card["alert_price"]
+            )
+        except OrderRejected as exc:
+            _settle(conn, user_id, card_id, "failed", exc.reason)
+            result["message"] = f"No alert set. {exc.reason}"
+        else:
+            _settle(conn, user_id, card_id, "approved")
+            result["alert"] = alert
+            result["message"] = (
+                f"Alert set: {alert['ticker']} {alert['condition']} "
+                f"{fmt_money(alert['price'])}. It triggers once."
+            )
+        result["orders_changed"] = True
+    elif row["kind"] == "cancel":
+        try:
+            order = orders.cancel_order(conn, user_id, int(card["order_id"]))
+        except orders.NotFound as exc:
+            _settle(conn, user_id, card_id, "failed", exc.message)
+            result["message"] = f"Nothing cancelled. {exc.message}"
+        else:
+            _settle(conn, user_id, card_id, "approved", order_id=order["id"])
+            result["message"] = f"Cancelled: {order['description']}."
+        result["orders_changed"] = True
+    elif row["kind"] == "trade":
         try:
             fill = place_market_order(
                 conn,
@@ -342,6 +377,37 @@ def approve_card(conn: sqlite3.Connection, market: Market, user_id: str, card_id
     return result
 
 
+def _approve_pending(conn, market, user_id, card_id, row, card, result) -> None:
+    """A limit, stop or stop-limit card: place the order (Risk runs again) to wait as open."""
+    try:
+        placed = orders.place_order(
+            conn,
+            market,
+            user_id,
+            row["ticker"],
+            card["side"],
+            card["order_type"],
+            quantity=Decimal(str(card["quantity"])),
+            limit_price=card.get("limit_price"),
+            stop_price=card.get("stop_price"),
+        )
+    except OrderRejected as exc:
+        if exc.status_code == 429:
+            _settle(conn, user_id, card_id, "proposed")
+            raise CardError(exc.reason, 429) from exc
+        _settle(conn, user_id, card_id, "failed", exc.reason)
+        result["message"] = f"Order not placed. {exc.reason}"
+    else:
+        order = placed["order"]
+        _settle(conn, user_id, card_id, "approved", order_id=order["id"])
+        result["open_order"] = order
+        result["message"] = (
+            f"{order['type_name'].capitalize()} order placed: {order['description']}. "
+            "It waits in Orders & alerts until the price gets there."
+        )
+    result["orders_changed"] = True
+
+
 def decline_card(conn: sqlite3.Connection, user_id: str, card_id: int) -> dict:
     _claim(conn, user_id, card_id)
     _settle(conn, user_id, card_id, "declined")
@@ -355,6 +421,22 @@ def _describe_card(card: dict) -> str:
     if card["kind"] == "watchlist":
         where = "to" if card["action"] == "add" else "from"
         return f"{card['action'].capitalize()} {card['ticker']} {where} your watchlist"
+    if card["kind"] == "alert":
+        return (
+            f"Alert when {card['ticker']} goes {card['condition']} {fmt_money(card['alert_price'])}"
+        )
+    if card["kind"] == "cancel":
+        return f"Cancel order #{card['target_order_id']} ({card['ticker']})"
+    if card.get("order_type", "market") != "market":
+        text = orders.describe(
+            card["side"],
+            card["quantity"],
+            card["ticker"],
+            card["order_type"],
+            card.get("limit_price"),
+            card.get("stop_price"),
+        )
+        return f"{orders.TYPE_NAMES[card['order_type']].capitalize()} order to {text}"
     total = card.get("estimated_total")
     about = f" (about {fmt_money(total)})" if total is not None else ""
     return f"{card['side'].capitalize()} {fmt_shares(card['quantity'])} {card['ticker']}{about}"
@@ -401,6 +483,18 @@ def turn_details(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
             f"Simulated prices for the {len(context['prices'])} tradeable tickers, and your "
             f"watchlist ({', '.join(context.get('watchlist', [])) or 'empty'})."
         )
+    if "open_orders" in context:
+        given.append(
+            f"Your open orders ({len(context['open_orders'])}) and active alerts "
+            f"({len(context.get('alerts', []))})."
+        )
+    if "market_events" in context:
+        events = context["market_events"]
+        if events:
+            named = "; ".join(f'"{e["headline"]}"' for e in events[:5])
+            given.append(f"Today's simulated headlines for your tickers: {named}.")
+        else:
+            given.append("No simulated market events for your tickers today.")
     on = "on" if audit.get("auto_execute") else "off"
     given.append(
         f"Auto-execute was {on} (caps: {fmt_money(AUTO_MAX_ORDER)} per order, "

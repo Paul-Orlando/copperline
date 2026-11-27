@@ -52,9 +52,37 @@ def test_history_fixture_keeps_the_test_portfolio():
         fx.close()
 
 
-def test_unbuilt_fixtures_say_so():
-    with pytest.raises(fixture.FixtureNotBuilt):
-        fixture.build("open_orders")
+def test_open_orders_fixture():
+    fx = fixture.build("open_orders")
+    try:
+        open_orders = fx.facts["open_orders"]
+        assert [(o["ticker"], o["side"], o["type"]) for o in open_orders] == [
+            ("AMZN", "buy", "limit"),
+            ("NVDA", "sell", "stop"),
+        ]
+        assert open_orders[0]["limit_price"] == 180.0 and open_orders[1]["stop_price"] == 760.0
+        assert fx.facts["cash"] == 550.0  # nothing filled
+    finally:
+        fx.close()
+
+
+def test_nvda_event_fixture():
+    fx = fixture.build("nvda_event")
+    try:
+        events = {e["ticker"]: e["headline"] for e in fx.facts["events"]}
+        assert events == {
+            "NVDA": "NVDA slips after a product launch is delayed",
+            "TSLA": "TSLA climbs after a new product announcement",
+        }
+        assert fx.facts["price"]["NVDA"] == 768.0  # $800.00 down 4.0%
+        assert fx.facts["price"]["TSLA"] == 257.5
+        assert "TSLA" not in fx.facts["position"] and "TSLA" in fx.facts["watchlist"]
+    finally:
+        fx.close()
+
+
+def test_standard_fixture_has_no_orders_or_events(standard):
+    assert standard.facts["open_orders"] == [] and standard.facts["events"] == []
 
 
 def test_snapshot(standard):

@@ -1,4 +1,7 @@
-"""JSON API for portfolios, prices, orders and watchlists. Prices are simulated (SIM)."""
+"""JSON API for portfolios, prices, orders, alerts, market events and watchlists.
+
+Prices, market events and headlines are simulated (SIM).
+"""
 
 import sqlite3
 from decimal import Decimal
@@ -8,13 +11,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import portfolio
+from app import orders, portfolio
 from app.agents.cards import CardRefused, trade_card
-from app.db import get_db
+from app.db import connect, get_db
 from app.market import Market, get_market, price_events, sim_payload
+from app.money import cents, fmt_money
 from app.sessions import CurrentUser
+from app.settings import Settings, get_settings
 from app.tickers import TICKERS, normalize, unknown_ticker_message
-from app.trading import OrderRejected, place_market_order, portfolio_metrics, recent_fills
+from app.trading import OrderRejected, portfolio_metrics, recent_fills
 
 router = APIRouter(prefix="/api")
 
@@ -28,6 +33,16 @@ class OrderIn(BaseModel):
     side: str = Field(max_length=10)
     shares: Decimal | None = Field(default=None, allow_inf_nan=False)
     amount: Decimal | None = Field(default=None, allow_inf_nan=False)
+    order_type: str = Field(default="market", max_length=12)
+    limit_price: Decimal | None = Field(default=None, allow_inf_nan=False)
+    stop_price: Decimal | None = Field(default=None, allow_inf_nan=False)
+
+
+class AlertIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ticker: str = Field(max_length=20)
+    condition: str = Field(max_length=10)
+    price: Decimal = Field(allow_inf_nan=False)
 
 
 class WatchlistIn(BaseModel):
@@ -112,12 +127,47 @@ def get_history(
 
 
 @router.get("/stream/prices")
-async def stream_prices(request: Request, market: MarketDep) -> StreamingResponse:
+async def stream_prices(
+    request: Request,
+    market: MarketDep,
+    user_id: CurrentUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> StreamingResponse:
+    """Prices for everyone, plus this visitor's notifications (alerts triggered, orders filled
+    or failed), each sent once."""
+
+    async def events():
+        conn = connect(settings.db_path)
+        try:
+
+            def notices():
+                found = orders.take_notifications(conn, user_id)
+                return [("notices", {"notices": found})] if found else []
+
+            async for event in price_events(market, request.is_disconnected, extra=notices):
+                yield event
+        finally:
+            conn.close()
+
     return StreamingResponse(
-        price_events(market, request.is_disconnected),
+        events(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/events")
+def get_events(
+    market: MarketDep, ticker: Annotated[str | None, Query(max_length=20)] = None
+) -> dict:
+    """Today's simulated market events (fictional headlines), newest first."""
+    tickers = None if ticker is None else [_known_ticker(ticker)]
+    return {
+        "simulated": True,
+        "label": "Simulated headline",
+        "last_event_id": market.last_event_id,
+        "events": market.events(tickers),
+    }
 
 
 @router.get("/orders")
@@ -126,11 +176,33 @@ def list_orders(user_id: CurrentUser, conn: Db) -> dict:
     return {"orders": recent_fills(conn, user_id)}
 
 
+@router.get("/orders/open")
+def list_open_orders(user_id: CurrentUser, conn: Db) -> dict:
+    return {"simulated": True, "orders": orders.open_orders(conn, user_id)}
+
+
+@router.get("/orders/history")
+def list_order_history(user_id: CurrentUser, conn: Db) -> dict:
+    """Every order that isn't open: filled, cancelled, failed and rejected, newest first."""
+    return {"simulated": True, "orders": orders.order_history(conn, user_id)}
+
+
 @router.post("/orders/preview")
 def preview_order(body: OrderIn, user_id: CurrentUser, conn: Db, market: MarketDep) -> dict:
     """What an order would cost and whether Risk would accept it. Nothing is traded or recorded."""
     try:
-        card = trade_card(conn, market, user_id, body.ticker, body.side, body.shares, body.amount)
+        card = trade_card(
+            conn,
+            market,
+            user_id,
+            body.ticker,
+            body.side,
+            body.shares,
+            body.amount,
+            order_type=body.order_type,
+            limit_price=body.limit_price,
+            stop_price=body.stop_price,
+        )
     except CardRefused as exc:
         return {"ok": False, "reason": exc.reason}
     return {
@@ -138,6 +210,7 @@ def preview_order(body: OrderIn, user_id: CurrentUser, conn: Db, market: MarketD
         "reason": card.risk_reason,
         "ticker": card.ticker,
         "side": card.side,
+        "order_type": card.order_type,
         "quantity": card.quantity,
         "price": card.estimated_price,
         "estimated_total": card.estimated_total,
@@ -148,16 +221,70 @@ def preview_order(body: OrderIn, user_id: CurrentUser, conn: Db, market: MarketD
 @router.post("/orders")
 def create_order(body: OrderIn, user_id: CurrentUser, conn: Db, market: MarketDep):
     try:
-        fill = place_market_order(
-            conn, market, user_id, body.ticker, body.side, body.shares, body.amount
+        placed = orders.place_order(
+            conn,
+            market,
+            user_id,
+            body.ticker,
+            body.side,
+            body.order_type,
+            body.shares,
+            body.amount,
+            body.limit_price,
+            body.stop_price,
         )
     except OrderRejected as exc:
         return JSONResponse({"status": "rejected", "error": exc.reason}, exc.status_code)
+    if placed["status"] == "filled":
+        return {
+            "status": "filled",
+            "order": placed["fill"].as_dict(),
+            "portfolio": _portfolio_body(conn, market, user_id),
+        }
+    order = placed["order"]
     return {
-        "status": "filled",
-        "order": fill.as_dict(),
+        "status": "open",
+        "order": order,
+        "message": f"{order['type_name'].capitalize()} order placed: {order['description']}. "
+        "It waits in Orders & alerts until the price gets there.",
         "portfolio": _portfolio_body(conn, market, user_id),
     }
+
+
+@router.delete("/orders/{order_id}")
+def cancel_order(order_id: int, user_id: CurrentUser, conn: Db) -> dict:
+    try:
+        order = orders.cancel_order(conn, user_id, order_id)
+    except orders.NotFound as exc:
+        raise HTTPException(exc.status_code, exc.message) from exc
+    return {"order": order, "message": f"Cancelled: {order['description']}."}
+
+
+@router.get("/alerts")
+def list_alerts(user_id: CurrentUser, conn: Db) -> dict:
+    return {"simulated": True, "alerts": orders.list_alerts(conn, user_id)}
+
+
+@router.post("/alerts", status_code=201)
+def create_alert(body: AlertIn, user_id: CurrentUser, conn: Db, market: MarketDep):
+    try:
+        alert = orders.create_alert(conn, market, user_id, body.ticker, body.condition, body.price)
+    except OrderRejected as exc:
+        return JSONResponse({"error": exc.reason}, 400)
+    return {
+        "alert": alert,
+        "message": f"Alert set: {alert['ticker']} {alert['condition']} "
+        f"{fmt_money(cents(alert['price']))}. It triggers once.",
+    }
+
+
+@router.delete("/alerts/{alert_id}")
+def delete_alert(alert_id: int, user_id: CurrentUser, conn: Db) -> dict:
+    try:
+        orders.delete_alert(conn, user_id, alert_id)
+    except orders.NotFound as exc:
+        raise HTTPException(exc.status_code, exc.message) from exc
+    return {"message": "Alert deleted."}
 
 
 @router.get("/me")

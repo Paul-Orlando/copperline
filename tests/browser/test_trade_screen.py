@@ -47,7 +47,7 @@ def test_page_loads_with_notice_and_first_visit_card(visitor):
     expect(page.get_by_role("switch", name="Auto-execute")).to_have_attribute(
         "aria-checked", "false"
     )
-    for selector in ("#ticket-submit", "#copper", "#tab-history", "#reset-open"):
+    for selector in ("#ticket-submit", "#copper", "#tab-orders", "#reset-open"):
         box = page.locator(selector).bounding_box()
         assert box and box["y"] + box["height"] <= 900, selector
     assert visitor.errors == []
@@ -66,8 +66,8 @@ def test_buy_one_aapl(visitor):
     expect(row).to_have_count(1)
     expect(row).to_contain_text("AAPL")
     expect(page.locator("#ticket-cash")).to_have_text("$9,810.00")
-    page.get_by_role("tab", name="History").click()
-    expect(page.locator("#history-body tr")).to_contain_text("Buy AAPL")
+    page.get_by_role("tab", name="Orders & alerts").click()
+    expect(page.locator("#history-body tr").first).to_contain_text("Buy AAPL")
     assert visitor.errors == []
 
 

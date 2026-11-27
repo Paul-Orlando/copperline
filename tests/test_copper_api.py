@@ -6,7 +6,7 @@ from app import copper_turns
 from app.copper_api import copper_client
 from app.main import app
 from tests.conftest import buy
-from tests.fakes import FakeModel, Status, ai_settings
+from tests.fakes import FakeModel, Status, ai_settings, proposal, reply
 
 
 def say(client, message: str):
@@ -220,3 +220,113 @@ def test_details_explain_a_fallback(client):
 @pytest.mark.parametrize("path", ["approve", "decline"])
 def test_unknown_card(client, path):
     assert client.post(f"/api/copper/cards/999/{path}").status_code == 404
+
+
+# --- phase 6: approving limit and stop orders, alerts and cancels ----------------------------
+
+
+LIMIT_AMZN = {
+    "ticker": "AMZN",
+    "side": "buy",
+    "shares": 2,
+    "order_type": "limit",
+    "limit_price": 180,
+}
+
+
+def use_model(*answers) -> FakeModel:
+    model = FakeModel(*answers)
+    app.dependency_overrides[copper_client] = lambda: model.client(ai_settings())
+    return model
+
+
+def test_approving_a_limit_card_places_an_open_order(client):
+    use_model(
+        reply(
+            "Here's a limit card.",
+            proposal(ticker="AMZN", size=2, order_type="limit", limit_price=180),
+        )
+    )
+    card = card_of(say(client, "Buy 2 AMZN if it drops to $180"))
+    assert (card["order_type"], card["limit_price"], card["estimated_total"]) == (
+        "limit",
+        180.0,
+        360.0,
+    )
+    assert client.get("/api/orders/open").json()["orders"] == []
+    res = client.post(f"/api/copper/cards/{card['id']}/approve").json()
+    assert res["card"]["status"] == "approved" and res["orders_changed"] is True
+    assert res["message"] == (
+        "Limit order placed: buy 2 AMZN at $180.00 or lower. "
+        "It waits in Orders & alerts until the price gets there."
+    )
+    [order] = client.get("/api/orders/open").json()["orders"]
+    assert order["id"] == res["card"]["order_id"] and order["limit_price"] == 180.0
+    assert portfolio(client)["cash"] == 10000.0  # nothing filled yet
+
+
+def test_approving_alert_and_cancel_cards(client):
+    use_model(reply("Alert card.", proposal("alert", "TSLA", condition="above", alert_price=260)))
+    card = card_of(say(client, "Alert me if TSLA goes above $260"))
+    assert (card["kind"], card["condition"], card["alert_price"]) == ("alert", "above", 260.0)
+    res = client.post(f"/api/copper/cards/{card['id']}/approve").json()
+    assert res["message"] == "Alert set: TSLA above $260.00. It triggers once."
+    assert [a["ticker"] for a in client.get("/api/alerts").json()["alerts"]] == ["TSLA"]
+
+    order = client.post(
+        "/api/orders",
+        json=LIMIT_AMZN,
+    ).json()["order"]
+    use_model(reply("Cancel card.", proposal("cancel", "AMZN", order_id=order["id"])))
+    cancel = card_of(say(client, "Cancel my AMZN order"))
+    assert cancel["kind"] == "cancel" and cancel["target_order_id"] == order["id"]
+    assert len(client.get("/api/orders/open").json()["orders"]) == 1  # not until approved
+    res = client.post(f"/api/copper/cards/{cancel['id']}/approve").json()
+    assert res["message"] == "Cancelled: buy 2 AMZN at $180.00 or lower."
+    assert client.get("/api/orders/open").json()["orders"] == []
+
+
+def test_a_cancel_card_for_an_order_that_already_went_fails_plainly(client):
+    order = client.post(
+        "/api/orders",
+        json=LIMIT_AMZN,
+    ).json()["order"]
+    use_model(reply("Cancel card.", proposal("cancel", "AMZN", order_id=order["id"])))
+    cancel = card_of(say(client, "Cancel my AMZN order"))
+    client.delete(f"/api/orders/{order['id']}")  # cancelled by hand first
+    res = client.post(f"/api/copper/cards/{cancel['id']}/approve").json()
+    assert res["card"]["status"] == "failed"
+    assert "already cancelled" in res["card"]["reason"]
+
+
+def test_details_describe_the_new_cards(client):
+    use_model(
+        reply(
+            "Cards.",
+            proposal(ticker="AMZN", size=2, order_type="limit", limit_price=180),
+            proposal("alert", "TSLA", condition="above", alert_price=260),
+        )
+    )
+    turn = say(client, "Limit and alert").json()["turn"]
+    sections = client.get(f"/api/copper/turns/{turn['id']}/details").json()["sections"]
+    cards = " ".join(next(s for s in sections if s["title"] == "Order cards")["items"])
+    assert "Limit order to buy 2 AMZN at $180.00 or lower: waiting for your approval." in cards
+    assert "Alert when TSLA goes above $260.00: waiting for your approval." in cards
+    given = " ".join(next(s for s in sections if s["title"] == "What Copper was given")["items"])
+    assert "Your open orders (0) and active alerts (0)." in given
+    assert "No simulated market events for your tickers today." in given
+
+
+def test_copper_cant_cancel_another_visitors_order(make_client):
+    alice, bob = make_client(), make_client()
+    order = alice.post(
+        "/api/orders",
+        json=LIMIT_AMZN,
+    ).json()["order"]
+    model = use_model(reply("Cancel card.", proposal("cancel", "AMZN", order_id=order["id"])))
+    turn = say(bob, f"Cancel order #{order['id']}").json()["turn"]
+    assert turn["cards"] == [] and f"You don't have an open order #{order['id']}" in turn["reply"]
+    # Bob's Copper never sees Alice's orders.
+    data = model.bodies[0]["messages"][0]["content"]
+    assert '"open_orders":[]' in data
+    assert len(alice.get("/api/orders/open").json()["orders"]) == 1

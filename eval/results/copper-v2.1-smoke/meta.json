@@ -1,0 +1,21 @@
+{
+  "label": "copper-v2.1-smoke",
+  "agent": "ai",
+  "model": "openai/gpt-oss-120b",
+  "runs": 1,
+  "started_at": "2026-11-27T18:13:37+00:00",
+  "filters": {
+    "group": null,
+    "only": null,
+    "limit": 3
+  },
+  "built_features": [
+    "auto_execute",
+    "market_events",
+    "none",
+    "order_cards",
+    "orders_alerts"
+  ],
+  "prompt_version": "copper-v2.1",
+  "provider_setting": "cerebras"
+}

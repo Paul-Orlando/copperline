@@ -7,6 +7,7 @@ export const state = {
   selected: null,
   portfolio: null,
   serverTime: null,
+  events: [], // today's simulated market events, newest first
 };
 
 const listeners = new Map();

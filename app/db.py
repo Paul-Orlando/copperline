@@ -39,9 +39,15 @@ CREATE TABLE IF NOT EXISTS orders (
     realized_pnl REAL,
     status       TEXT NOT NULL,
     reason       TEXT,
-    created_at   TEXT NOT NULL
+    created_at   TEXT NOT NULL,
+    order_type   TEXT NOT NULL DEFAULT 'market',
+    limit_price  REAL,
+    stop_price   REAL,
+    triggered    INTEGER NOT NULL DEFAULT 0,
+    updated_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS orders_user_time ON orders (user_id, created_at);
+CREATE INDEX IF NOT EXISTS orders_status ON orders (status);
 -- One row per order placed (filled, rejected or left open), for the trades-an-hour limit.
 -- Kept apart from orders so that Reset, which clears the order history, can't clear the count.
 CREATE TABLE IF NOT EXISTS trade_log (
@@ -93,12 +99,42 @@ CREATE TABLE IF NOT EXISTS order_cards (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS order_cards_user_turn ON order_cards (user_id, turn_id);
+-- Price alerts: active until the price crosses the level once, then triggered.
+CREATE TABLE IF NOT EXISTS alerts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    ticker          TEXT NOT NULL,
+    condition       TEXT NOT NULL,
+    price           REAL NOT NULL,
+    status          TEXT NOT NULL,
+    triggered_price REAL,
+    created_at      TEXT NOT NULL,
+    triggered_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS alerts_user ON alerts (user_id);
+CREATE INDEX IF NOT EXISTS alerts_status ON alerts (status);
+-- Messages for the visitor's screen (alert triggered, order filled or failed), sent once
+-- over the price stream as a toast and a screen-reader announcement.
+CREATE TABLE IF NOT EXISTS notifications (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL,
+    message    TEXT NOT NULL,
+    delivered  INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, delivered);
 """
 
 # Columns added after a table was first created: (table, column, definition).
 MIGRATIONS = (
     ("users", "acknowledged_at", "TEXT"),
     ("users", "auto_execute", "INTEGER NOT NULL DEFAULT 0"),
+    ("orders", "order_type", "TEXT NOT NULL DEFAULT 'market'"),
+    ("orders", "limit_price", "REAL"),
+    ("orders", "stop_price", "REAL"),
+    ("orders", "triggered", "INTEGER NOT NULL DEFAULT 0"),
+    ("orders", "updated_at", "TEXT"),
 )
 
 _initialised: set[str] = set()

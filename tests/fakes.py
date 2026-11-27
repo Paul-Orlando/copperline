@@ -13,24 +13,55 @@ from app.ai.client import AIClient
 from app.settings import Settings
 
 
-def proposal(kind="trade", ticker="AAPL", side="buy", size_by="shares", size=1.0, action="none"):
-    if kind == "watchlist":
-        return {
-            "kind": "watchlist",
-            "ticker": ticker,
-            "side": "none",
-            "size_by": "none",
-            "size": 0,
-            "watchlist_action": action,
-        }
-    return {
-        "kind": "trade",
+def proposal(
+    kind="trade",
+    ticker="AAPL",
+    side="buy",
+    size_by="shares",
+    size=1.0,
+    action="none",
+    *,
+    order_type=None,
+    limit_price=0,
+    stop_price=0,
+    stop_percent=0,
+    condition="none",
+    alert_price=0,
+    order_id=0,
+):
+    """One proposal with every field the reply schema requires (unused ones set to none/0)."""
+    base = {
+        "kind": kind,
         "ticker": ticker,
-        "side": side,
-        "size_by": size_by,
-        "size": size,
+        "side": "none",
+        "size_by": "none",
+        "size": 0,
+        "order_type": "none",
+        "limit_price": 0,
+        "stop_price": 0,
+        "stop_percent": 0,
         "watchlist_action": "none",
+        "alert_condition": "none",
+        "alert_price": 0,
+        "order_id": 0,
     }
+    if kind == "watchlist":
+        base["watchlist_action"] = action
+    elif kind == "alert":
+        base.update(alert_condition=condition, alert_price=alert_price)
+    elif kind == "cancel":
+        base["order_id"] = order_id
+    else:
+        base.update(
+            side=side,
+            size_by=size_by,
+            size=size,
+            order_type=order_type or "market",
+            limit_price=limit_price,
+            stop_price=stop_price,
+            stop_percent=stop_percent,
+        )
+    return base
 
 
 def reply(text: str, *proposals: dict) -> dict:
