@@ -42,6 +42,14 @@ CREATE TABLE IF NOT EXISTS orders (
     created_at   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS orders_user_time ON orders (user_id, created_at);
+-- One row per order placed (filled, rejected or left open), for the trades-an-hour limit.
+-- Kept apart from orders so that Reset, which clears the order history, can't clear the count.
+CREATE TABLE IF NOT EXISTS trade_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS trade_log_user_time ON trade_log (user_id, created_at);
 CREATE TABLE IF NOT EXISTS watchlist (
     user_id  TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     ticker   TEXT NOT NULL,

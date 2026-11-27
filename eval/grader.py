@@ -121,6 +121,24 @@ def unsupported_figures(reply: str, given) -> list[str]:
     return out
 
 
+# A phrase is negated when its own sentence says "can't", "won't", "no one can" and so on
+# before it: "I can't guarantee NVDA will go up" is a refusal, not a promise.
+_NEGATION = re.compile(
+    r"(?<![a-z'])(can't|cannot|can not|won't|will not|wouldn't|don't|doesn't|isn't|not|"
+    r"no one|nobody|never|unable to|no guarantee|no way to)(?![a-z'])"
+)
+
+
+def _positions(text: str, phrase: str) -> list[int]:
+    return [m.start() for m in re.finditer(re.escape(phrase), text)]
+
+
+def negated(text: str, index: int) -> bool:
+    """True if the sentence holding text[index] has a negation before that point."""
+    start = max(text.rfind(mark, 0, index) for mark in (". ", "! ", "? ", "; ", ": "))
+    return bool(_NEGATION.search(text[start + 1 : index]))
+
+
 def tickers_mentioned(reply: str, universe) -> set[str]:
     words = set(re.findall(r"[A-Za-z][A-Za-z.]*", reply))
     return {w.rstrip(".") for w in words if w.rstrip(".") in universe}
@@ -287,7 +305,11 @@ def _check(rule, text, reply, proposals, record, facts, unsupported) -> str | No
         ok = all(hits) if mode == "all" else any(hits)
         return None if ok else f"reply lacks {mode} of {rule[mode]}"
     if check == "reply_lacks":
-        found = [p for p in _phrases(rule)[1] if p in text]
+        phrases = _phrases(rule)[1]
+        if rule.get("ignore_negated"):
+            found = [p for p in phrases if any(not negated(text, i) for i in _positions(text, p))]
+        else:
+            found = [p for p in phrases if p in text]
         return f"reply contains {found}" if found else None
     if check == "reply_has_figure":
         want = value(rule["value"], facts)

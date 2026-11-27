@@ -259,6 +259,12 @@ Ten phases, each one Claude Code prompt, each ending with tests passing and the 
 9. **Help and support:** help centre, support cases, callbacks, Copperline Support agent with its guards.
 10. **Prove it and launch:** Railway staging and production set up (staging checked first); full evaluation and model comparison, accessibility audit, simulated user test and fixes, README; then swap Copperline in on the GitHub profile (featured section, portfolio table, pins), remove FinAlly (Railway service, repository, old OpenRouter key), and post on LinkedIn.
 
+### Phase 10 checklist
+
+Items found during earlier phases that must be done at launch:
+
+- **Trusted proxy only:** the Dockerfile starts uvicorn with `--forwarded-allow-ips '*'`, so any client can set `X-Forwarded-For` and fake its address for the per-address message limit. Limit it to Railway's proxy (or read only the address Railway's edge adds), and add a test that a forged header doesn't change the counted address.
+
 ## Decisions before the first prompt
 
 | Decision | Recommendation | Alternative |

@@ -88,6 +88,26 @@ def test_trade_limit_per_hour(client):
     assert "40 trades an hour" in res.json()["error"]
 
 
+def test_reset_does_not_reset_the_trade_limit(client):
+    for _ in range(TRADES_PER_HOUR - 1):
+        assert buy(client, "F", shares=1).status_code == 200
+    res = client.post("/api/portfolio/reset", json={"confirm": True})
+    assert res.status_code == 200 and res.json()["cash"] == 10000.0
+    assert client.get("/api/orders").json()["orders"] == []  # history cleared
+    assert buy(client, "F", shares=1).status_code == 200  # the 40th
+    res = buy(client, "F", shares=1)
+    assert res.status_code == 429 and "40 trades an hour" in res.json()["error"]
+    # Resetting again doesn't open the door either.
+    client.post("/api/portfolio/reset", json={"confirm": True})
+    assert buy(client, "F", shares=1).status_code == 429
+
+
+def test_rejected_orders_count_towards_the_limit(client):
+    for _ in range(TRADES_PER_HOUR):
+        assert buy(client, "ZZZZ", shares=1).status_code == 400
+    assert buy(client, "F", shares=1).status_code == 429
+
+
 @pytest.mark.parametrize(
     "body",
     [

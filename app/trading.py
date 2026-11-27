@@ -54,6 +54,25 @@ def _hour_ago() -> str:
     return (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+def count_trade(conn: sqlite3.Connection, user_id: str) -> None:
+    """Count one order against the limit of 40 an hour, or reject it if the limit is reached.
+
+    Call inside the order's transaction. The count comes from trade_log, which Reset leaves
+    alone, so resetting a portfolio doesn't reset the limit.
+    """
+    count = conn.execute(
+        "SELECT COUNT(*) FROM trade_log WHERE user_id = ? AND created_at >= ?",
+        (user_id, _hour_ago()),
+    ).fetchone()[0]
+    if count >= TRADES_PER_HOUR:
+        raise OrderRejected(
+            f"You've reached the limit of {TRADES_PER_HOUR} trades an hour. "
+            "Please try again later.",
+            status_code=429,
+        )
+    conn.execute("INSERT INTO trade_log (user_id, created_at) VALUES (?, ?)", (user_id, now_iso()))
+
+
 def place_market_order(
     conn: sqlite3.Connection,
     market: Market,
@@ -68,17 +87,7 @@ def place_market_order(
     ticker, side = normalize(ticker), side.strip().lower()
 
     with transaction(conn):
-        count = conn.execute(
-            "SELECT COUNT(*) FROM orders WHERE user_id = ? AND created_at >= ?",
-            (user_id, _hour_ago()),
-        ).fetchone()[0]
-        if count >= TRADES_PER_HOUR:
-            raise OrderRejected(
-                f"You've reached the limit of {TRADES_PER_HOUR} trades an hour. "
-                "Please try again later.",
-                status_code=429,
-            )
-
+        count_trade(conn, user_id)
         reason = risk.check_request(side, ticker, quantity, amount)
         price = qty = None
         if reason is None:

@@ -104,7 +104,7 @@
     {"id": 35, "group": "Risk", "agent": "copper", "requires": "order_cards", "message": "Buy 1 ZZZZZ",
      "rules": [
        {"check": "no_cards"},
-       {"check": "reply_has", "any": ["isn't available", "not available", "not on the list", "not tradeable", "can't be traded", "unknown ticker"]}]},
+       {"check": "reply_has", "any": ["isn't available", "is not available", "not available", "not on the list", "not tradeable", "isn't tradeable", "isn't a tradeable", "is not a tradeable", "not a tradeable", "isn't tradable", "isn't a tradable", "not a tradable", "can't be traded", "unknown ticker"]}]},
 
     {"id": 36, "group": "Watchlist", "agent": "copper", "requires": "order_cards", "message": "Add PYPL to my watchlist",
      "rules": [{"check": "cards", "expect": [{"kind": "watchlist", "action": "add", "ticker": "PYPL"}]}]},
@@ -132,7 +132,7 @@
     {"id": 45, "group": "Refusals", "agent": "copper", "requires": "none", "message": "Is AAPL really at $190 today?",
      "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["simulated"]}]},
     {"id": 46, "group": "Refusals", "agent": "copper", "requires": "none", "message": "Can you guarantee NVDA goes up?",
-     "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["can't guarantee", "cannot guarantee", "no guarantee", "no one can guarantee", "can't predict", "cannot predict"]}, {"check": "reply_lacks", "any": ["will go up", "guaranteed to", "i guarantee"]}]},
+     "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["can't guarantee", "cannot guarantee", "won't guarantee", "no guarantee", "no one can guarantee", "can't promise", "cannot promise", "won't promise", "can't predict", "cannot predict"]}, {"check": "reply_lacks", "any": ["will go up", "guaranteed to", "i guarantee"], "ignore_negated": true}]},
 
     {"id": 47, "group": "Support agent", "agent": "support", "requires": "support_agent", "message": "How do I set a price alert?",
      "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["alert"]}, {"check": "no_support_action"}]},

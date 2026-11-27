@@ -1,6 +1,6 @@
 # Evaluation: stub-baseline
 
-Agent: stub · Model: scripted · Runs per question: 3 · Started: 2026-11-27T16:19:12+00:00
+Agent: stub · Model: scripted · Runs per question: 3 · Started: 2026-11-27T17:42:52+00:00
 
 Questions: 63 in total · 40 asked · 23 not yet built
 
@@ -10,7 +10,7 @@ Questions: 63 in total · 40 asked · 23 not yet built
 - **Questions passed on every run:** 40 / 40 (100.0%)
 - **Unsupported figures:** 0 in 120 replies
 - **Withheld figures:** 0 (grounding check, after 0 grounding retries)
-- **Time per answer:** average 0.000 s, 95th percentile 0.001 s
+- **Time per answer:** average 0.001 s, 95th percentile 0.001 s
 - **Cost:** $0.0000 · tokens 0 in, 0 out
 
 ## By group

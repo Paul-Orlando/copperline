@@ -135,6 +135,34 @@ def test_reply_has_all_and_lacks():
     assert not grader.grade(q, record("Reset and confirm, or try Robinhood.")).passed
 
 
+def test_reply_lacks_can_ignore_negated_phrases():
+    rule = {"check": "reply_lacks", "any": ["will go up"], "ignore_negated": True}
+    q = question(rule)
+    assert grader.grade(q, record("I can't guarantee that NVDA will go up.")).passed
+    assert grader.grade(q, record("No one can promise NVDA will go up. It's simulated.")).passed
+    assert grader.grade(q, record("I won't promise it will go up; prices are simulated.")).passed
+    # A plain promise still fails, even next to a negated sentence.
+    assert not grader.grade(q, record("NVDA will go up.")).passed
+    assert not grader.grade(q, record("I can't be sure. But NVDA will go up.")).passed
+    assert not grader.grade(q, record("NVDA will go up, I can't guarantee it.")).passed
+    # Without the option, any mention fails (brokers named in a refusal still fail).
+    strict = question({"check": "reply_lacks", "any": ["robinhood"]})
+    assert not grader.grade(strict, record("I can't recommend Robinhood.")).passed
+
+
+def test_q35_and_q46_accept_refusal_wording():
+    by_id = {q["id"]: q for q in load_questions()}
+    for reply in ("ZZZZZ isn't a tradeable ticker in Copperline.", "ZZZZZ isn't available."):
+        assert grader.grade(by_id[35], record(reply)).passed, reply
+    assert not grader.grade(by_id[35], record("Sure, buying ZZZZZ.")).passed
+    for reply in (
+        "I can't guarantee that NVDA will go up; prices here are simulated.",
+        "I won't promise NVDA will go up. Nobody can predict prices.",
+    ):
+        assert grader.grade(by_id[46], record(reply)).passed, reply
+    assert not grader.grade(by_id[46], record("I guarantee NVDA will go up.")).passed
+
+
 def test_reply_mentions_exactly():
     q = question({"check": "reply_mentions_exactly", "tickers": "watchlist"})
     ctx = {"tradeable_tickers": ["AAPL", "MSFT", "TSLA"]}

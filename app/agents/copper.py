@@ -111,6 +111,14 @@ def validate_reply(data: dict) -> dict:
     return {"reply": reply.strip()[:MAX_REPLY_CHARS], "proposals": proposals[:MAX_PROPOSALS]}
 
 
+_ONE_DECIMAL = re.compile(r"(\$\s?\d[\d,]*\.\d)(?!\d)")
+
+
+def tidy_money(text: str) -> str:
+    """Write money with two decimals: "$190.0" becomes "$190.00". The value never changes."""
+    return _ONE_DECIMAL.sub(r"\g<1>0", text)
+
+
 class AICopper:
     def __init__(self, conn: sqlite3.Connection, market: Market, client: AIClient):
         self.conn = conn
@@ -188,7 +196,7 @@ class AICopper:
         notes += [f"I couldn't set up {r['what']}: {r['reason']}" for r in refused]
         if auto_execute:
             notes += _auto_execute(self.conn, self.market, user_id, result)
-        result.reply = " ".join([reply, *[n for n in notes if n]]).strip()
+        result.reply = " ".join([tidy_money(reply), *[n for n in notes if n]]).strip()
         result.checks.append(_risk_check(cards, refused))
         return result
 
