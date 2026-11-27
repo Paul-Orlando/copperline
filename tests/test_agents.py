@@ -81,3 +81,50 @@ def test_support_handoff(fx):
     )
     assert [a.kind for a in result.actions] == ["handoff"]
     assert "(704) 555-0188" in result.reply
+
+
+def test_how_am_i_doing_is_a_real_summary_from_the_metrics(fx):
+    result = ask(fx, "How am I doing?")
+    assert result.reply == (
+        "Your portfolio is worth $10,350.00: $550.00 in cash and $9,800.00 in positions. "
+        "Unrealised P&L is up $350.00 (3.70%). Your biggest position is NVDA at 38.65% of your "
+        "portfolio. Prices are simulated."
+    )
+    assert result.proposals == []
+
+
+def test_biggest_risk_names_the_concentration_and_the_rule(fx):
+    reply = ask(fx, "What's my biggest risk?").reply
+    assert "NVDA at 38.65% of your portfolio ($4,000.00), so concentration is Moderate" in reply
+    assert "Low under 25%, Moderate from 25% to 40%, High above 40%" in reply
+    assert "Cash is 5.31%" in reply
+
+
+def test_every_suggested_prompt_gets_a_useful_answer(fx):
+    import re
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text("utf-8")
+    prompts = re.findall(r'data-prompt="([^"]+)"', html)
+    assert len(prompts) >= 3
+    generic = "I can help with your simulated portfolio"
+    for prompt in prompts:
+        result = ask(fx, prompt.replace("&#39;", "'"))
+        assert generic not in result.reply, prompt
+        assert "$" in result.reply, prompt  # a real figure from the server
+
+
+def test_summary_for_a_new_visitor(fx):
+    from app import portfolio
+
+    portfolio.reset(fx.conn, fx.user_id)
+    reply = ask(fx, "How am I doing?").reply
+    assert reply.startswith("You have $10,000.00 in cash and no positions yet")
+
+
+def test_fallback_answers_the_suggested_prompts_too(fx):
+    result = copper.handle_message(
+        fx.user_id, "How am I doing?", conn=fx.conn, market=fx.market, engine="ai", client=None
+    )
+    assert result.reply.startswith("The AI is unavailable right now; nothing was traded.")
+    assert "Your portfolio is worth $10,350.00" in result.reply

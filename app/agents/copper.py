@@ -36,6 +36,7 @@ from app.agents.copper_prompt import (
 from app.agents.text import clean, find_tickers, has
 from app.ai.client import AIClient, AIError, MalformedReply
 from app.market import Market
+from app.metrics import CONCENTRATION_RULE, concentration
 from app.money import dec, fmt_money, fmt_shares, shares
 from app.orders import TYPE_NAMES, describe
 from app.tickers import normalize, unknown_ticker_message
@@ -422,7 +423,7 @@ def _money(value: float, signed: bool = False) -> str:
 
 
 def _pct(value: float, signed: bool = False) -> str:
-    return f"{value:+.1f}%" if signed else f"{value:.1f}%"
+    return f"{value:+.2f}%" if signed else f"{value:.2f}%"
 
 
 EXPLANATIONS = {
@@ -789,7 +790,7 @@ class ScriptedCopper:
             if not events:
                 return f"There's no logged market event for {tickers[0]} today."
         lines = [
-            f'{e["ticker"]} moved {e["move_pct"]:+.1f}% on a simulated headline: "{e["headline"]}".'
+            f'{e["ticker"]} moved {e["move_pct"]:+.2f}% on a simulated headline: "{e["headline"]}".'
             for e in events
         ]
         return " ".join(lines) + " Headlines in Copperline are simulated, not real news."
@@ -878,10 +879,55 @@ class ScriptedCopper:
             [],
         )
 
+    def _summary(self) -> str:
+        """ "How am I doing?": total value, cash, unrealised P&L and the biggest position."""
+        p = self.context["portfolio"]
+        if not p["positions"]:
+            return (
+                f"You have {_money(p['cash'])} in cash and no positions yet, so your portfolio is "
+                f"worth {_money(p['total_value'])}. Pick a ticker in the watchlist, or say "
+                "something like Buy 2 AAPL and I'll set up an order card. Prices are simulated."
+            )
+        top = p["positions"][0]
+        direction = "up" if p["unrealized_pnl"] >= 0 else "down"
+        return (
+            f"Your portfolio is worth {_money(p['total_value'])}: {_money(p['cash'])} in cash and "
+            f"{_money(p['positions_value'])} in positions. Unrealised P&L is {direction} "
+            f"{_money(abs(p['unrealized_pnl']))} ({_pct(abs(p['unrealized_pnl_pct']))}). Your "
+            f"biggest position is {top['ticker']} at {_pct(top['weight_pct'])} of your portfolio. "
+            "Prices are simulated."
+        )
+
+    def _risk(self) -> str:
+        """ "What's my biggest risk?": concentration in the largest holding, with the rule."""
+        p = self.context["portfolio"]
+        if not p["positions"]:
+            return (
+                "You don't hold any positions yet, so nothing in your portfolio can move against "
+                f"you: it's all {_money(p['cash'])} in cash. Spreading buys across several "
+                "tickers keeps any one of them from dominating."
+            )
+        top = p["positions"][0]
+        level = concentration(top["weight_pct"])
+        return (
+            f"Your biggest exposure is {top['ticker']} at {_pct(top['weight_pct'])} of your "
+            f"portfolio ({_money(top['value'])}), so concentration is {level}. "
+            f"{CONCENTRATION_RULE} Cash is {_pct(p['cash_weight_pct'])}. I can't give investment "
+            "advice, but I can set up order cards if you want to change anything."
+        )
+
     def _figures(self, text: str, lower: str) -> tuple[str, list[Proposal]]:
         p = self.context["portfolio"]
         tickers = find_tickers(text)
         positions = p["positions"]
+        if not tickers and has(
+            lower,
+            r"\bhow am i doing\b|\bhow('s| is) my (portfolio|account)\b|\boverview\b|"
+            r"\bsummary\b|\bhow are my (investments|holdings|stocks)\b",
+        ):
+            return self._summary(), []
+        if has(lower, r"\brisks?\b|\briskiest\b|\bexposure\b"):
+            return self._risk(), []
 
         if has(lower, r"\b(total|worth|portfolio value|account value)\b") and not tickers:
             return f"Your total portfolio value is {_money(p['total_value'])}.", []

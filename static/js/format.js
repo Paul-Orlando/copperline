@@ -11,13 +11,13 @@ export function signedMoney(value) {
   return sign + usd.format(Math.abs(value));
 }
 
-/** Quote changes come with 2 decimals; portfolio percentages with 1 (as the server rounds). */
+/** Percentages always show two decimals, as the server rounds them. */
 export function signedPct(value, digits = 2) {
   const sign = value > 0 ? "+" : value < 0 ? "-" : "";
   return `${sign}${Math.abs(value).toFixed(digits)}%`;
 }
 
-export function pct(value, digits = 1) {
+export function pct(value, digits = 2) {
   return `${Number(value).toFixed(digits)}%`;
 }
 

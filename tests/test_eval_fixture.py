@@ -15,7 +15,7 @@ def test_fixture_figures_from_metrics(standard):
     assert f["total_value"] == 10350.0
     assert f["unrealized_pnl"] == 350.0
     assert f["cash"] == 550.0
-    assert f["position"]["NVDA"]["weight_pct"] == 38.6
+    assert f["position"]["NVDA"]["weight_pct"] == 38.65
     assert f["worst"]["ticker"] == "JPM"
     assert f["price"]["AAPL"] == 190.0 and f["price"]["TSLA"] == 250.0
     assert len(f["watchlist"]) == 10

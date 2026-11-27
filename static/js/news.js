@@ -27,7 +27,7 @@ function render(events) {
     text.textContent = e.headline;
     const move = document.createElement("span");
     move.className = "num";
-    renderChange(move, e.move_pct, [`${Math.abs(e.move_pct).toFixed(1)}%`]);
+    renderChange(move, e.move_pct, [`${Math.abs(e.move_pct).toFixed(2)}%`]);
     const time = document.createElement("time");
     time.className = "news-time";
     time.textContent = timeOfDay(new Date(e.time * 1000).toISOString());

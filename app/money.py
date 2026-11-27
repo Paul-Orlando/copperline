@@ -1,10 +1,10 @@
-"""Decimal helpers: money to the cent, shares to 4 decimal places, percentages to 1 place."""
+"""Decimal helpers: money to the cent, shares to 4 decimal places, percentages to 2 places."""
 
 from decimal import ROUND_HALF_UP, Decimal
 
 CENT = Decimal("0.01")
 SHARE_STEP = Decimal("0.0001")
-PCT_STEP = Decimal("0.1")
+PCT_STEP = Decimal("0.01")
 
 
 def dec(value) -> Decimal:

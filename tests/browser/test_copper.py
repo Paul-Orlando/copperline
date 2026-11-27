@@ -80,7 +80,8 @@ def test_watchlist_card_and_suggested_prompt(visitor):
     expect(page.locator('#watchlist .watch-row[data-ticker="PYPL"]')).to_be_visible()
 
     page.get_by_role("button", name="How am I doing?").click()
-    expect(page.locator("#copper-log .msg-copper").last).to_contain_text("simulated")
+    # A real summary from the server's figures, not a placeholder.
+    expect(page.locator("#copper-log .msg-copper").last).to_contain_text("$10,000.00 in cash")
 
 
 def test_auto_execute_switch(visitor):

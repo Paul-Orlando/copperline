@@ -111,7 +111,7 @@ def test_news_strip_shows_simulated_headlines(visitor, market):
         item = page.locator("#news-list .news-item").first
         expect(item).to_contain_text("Simulated headline", timeout=10_000)
         expect(item).to_contain_text("Simulated selling pulls JPM down 3%")
-        expect(item).to_contain_text("3.0%")
+        expect(item).to_contain_text("3.00%")
         item.get_by_role("button", name="Show JPM").click()
         expect(page.locator("#ticker-symbol")).to_have_text("JPM")
         expect(page.locator("#chart")).to_have_attribute(

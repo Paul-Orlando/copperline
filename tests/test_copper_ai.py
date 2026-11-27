@@ -72,8 +72,8 @@ def test_one_system_message_with_rules_and_live_data(fx):
     assert data["portfolio"]["cash"] == 550.0
     assert data["portfolio"]["total_value"] == 10350.0
     nvda = next(p for p in data["portfolio"]["positions"] if p["ticker"] == "NVDA")
-    assert nvda["weight_pct"] == 38.6 and nvda["unrealized_pnl"] == 200.0
-    assert nvda["unrealized_pnl_pct"] == 5.3 and nvda["name"] == "NVIDIA Corporation"
+    assert nvda["weight_pct"] == 38.65 and nvda["unrealized_pnl"] == 200.0
+    assert nvda["unrealized_pnl_pct"] == 5.26 and nvda["name"] == "NVIDIA Corporation"
     assert data["portfolio"]["best"]["ticker"] == "NVDA"
     assert data["portfolio"]["worst"]["ticker"] == "JPM"
     assert data["prices"]["TSLA"] == 250.0

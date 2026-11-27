@@ -14,7 +14,7 @@ def test_eval_portfolio_through_the_api(eval_client):
     assert p["cash"] == 550.0
     assert p["total_value"] == 10350.0
     assert p["unrealized_pnl"] == 350.0
-    assert positions(eval_client)["NVDA"]["weight_pct"] == 38.6
+    assert positions(eval_client)["NVDA"]["weight_pct"] == 38.65
     assert p["worst"]["ticker"] == "JPM"
 
 

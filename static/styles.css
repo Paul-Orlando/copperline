@@ -26,6 +26,7 @@
   --topbar-h: 56px;
   --footer-h: 56px;
   --tabbar-h: 60px;
+  --note-h: 26px;
   --radius: 8px;
   --gap: 12px;
   color-scheme: dark;
@@ -381,6 +382,13 @@ body[data-page="help"] .page-help { display: block; }
 .news-time { font-size: 11px; color: var(--muted); }
 .news-empty { font-size: 13px; color: var(--muted); }
 .chart-fallback { padding: 24px; color: var(--muted); }
+.chart-price-tag {
+  position: absolute; z-index: 3; pointer-events: none;
+  padding: 1px 6px; border-radius: 4px;
+  background: var(--copper); color: var(--on-copper);
+  font-size: 12px; font-weight: 650; line-height: 16px;
+}
+.chart-price-tag[hidden] { display: none; }
 .chart-credit { margin-top: 6px; }
 
 /* --- portfolio tabs and tables ------------------------------------------------------------ */
@@ -564,8 +572,8 @@ body[data-page="help"] .page-help { display: block; }
 .card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .card-actions .btn { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 
-.suggestions { display: flex; gap: 6px; overflow-x: auto; flex: none; padding-bottom: 2px; }
-.suggestions .chip { flex: none; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
+.suggestions .chip { flex: none; max-width: 100%; text-align: left; }
 .chip {
   min-height: 30px; padding: 3px 10px;
   border: 1px solid var(--border); border-radius: 999px;
@@ -668,8 +676,22 @@ dialog li { margin-bottom: 6px; }
   .more-actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
   .more-actions .theme-toggle { justify-content: center; }
 
-  .site-footer { margin-bottom: var(--tabbar-h); padding: 10px 12px 14px; display: block; }
+  /* The full company details sit at the end of More (with Analytics and Help) and of the
+     Portfolio tab's Orders & alerts; every tab keeps a one-line note above the bottom tabs. */
+  body { padding-bottom: calc(var(--tabbar-h) + var(--note-h)); }
+  .site-footer { display: none; padding: 10px 12px 14px; margin: 0 10px 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+  body[data-view="more"] .site-footer,
+  body[data-view="portfolio"] .site-footer,
+  body[data-view="analytics"] .site-footer,
+  body[data-view="help"] .site-footer { display: block; }
   .site-footer address { margin-bottom: 4px; }
+  .site-footer .footer-note { white-space: normal; }
+  .phone-note {
+    position: fixed; left: 0; right: 0; bottom: var(--tabbar-h); z-index: 20;
+    height: var(--note-h); align-items: center; justify-content: center;
+    background: var(--surface-2); border-top: 1px solid var(--border);
+    font-size: 12px; font-weight: 600; color: var(--copper-strong);
+  }
 
   .watchlist { overflow: visible; }
   .copper-log { min-height: 45vh; max-height: calc(100vh - 360px); }
@@ -684,7 +706,7 @@ dialog li { margin-bottom: 6px; }
   .alert-form { grid-template-columns: 1fr 1fr; }
   .alert-form .btn { grid-column: 1 / -1; }
   .news-item { max-width: 88vw; }
-  .toasts { bottom: calc(var(--tabbar-h) + 12px); right: 12px; }
+  .toasts { bottom: calc(var(--tabbar-h) + var(--note-h) + 12px); right: 12px; }
 
   /* the order ticket is a bottom sheet */
   .side > .ticket {

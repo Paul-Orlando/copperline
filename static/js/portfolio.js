@@ -19,7 +19,7 @@ function renderTotals(p) {
   // A new portfolio shows "$0.00 (0.00%)": no sign or arrow when the day change is zero.
   renderChange($("day-change"), p.day_change, [
     signedMoney(p.day_change),
-    `(${signedPct(p.day_change_pct, p.day_change === 0 ? 2 : 1)})`,
+    `(${signedPct(p.day_change_pct)})`,
   ]);
   $("phone-total").textContent = money(p.total_value);
   $("phone-cash").textContent = money(p.cash);
@@ -38,7 +38,7 @@ function renderPositions(p) {
     const pnl = document.createElement("span");
     renderChange(pnl, pos.unrealized_pnl, [
       signedMoney(pos.unrealized_pnl),
-      `(${signedPct(pos.unrealized_pnl_pct, 1)})`,
+      `(${signedPct(pos.unrealized_pnl_pct)})`,
     ]);
     tr.append(
       cell(select),

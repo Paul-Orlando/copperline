@@ -7,6 +7,8 @@ import { on, state } from "./state.js";
 let chart = null;
 let series = null;
 let markers = null;
+let tag = null; // the current-price tag, drawn in the plot so it never covers axis labels
+const ROOM_PX = 104; // empty space right of the last bar, so marker text and the tag fit
 let lastTime = 0;
 let loadedTicker = null;
 
@@ -57,9 +59,47 @@ function ensureChart() {
     bottomColor: "rgba(200, 119, 58, 0.02)",
     lineWidth: 2,
     priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+    lastValueVisible: false, // replaced by our own tag (placeTag), which can't hide axis labels
   });
   if (lib.createSeriesMarkers) markers = lib.createSeriesMarkers(series, []);
+  tag = document.createElement("span");
+  tag.className = "chart-price-tag num";
+  tag.setAttribute("aria-hidden", "true"); // the price is in the header for screen readers
+  container.append(tag);
+  chart.timeScale().subscribeVisibleLogicalRangeChange(() => window.requestAnimationFrame(placeTag));
+  window.addEventListener("resize", () => {
+    fitWithRoom();
+    window.requestAnimationFrame(placeTag);
+  });
   return true;
+}
+
+/** Fit the day's points, leaving ROOM_PX empty on the right for marker text and the tag. */
+function fitWithRoom() {
+  if (!chart || !series) return;
+  const count = series.data().length;
+  const width = chart.timeScale().width();
+  if (count < 2 || width <= ROOM_PX * 2) {
+    chart.timeScale().fitContent();
+    return;
+  }
+  const extra = Math.ceil((ROOM_PX * count) / (width - ROOM_PX));
+  chart.timeScale().setVisibleLogicalRange({ from: 0, to: count - 1 + extra });
+}
+
+/** The price tag sits at the current price, just inside the plot, left of the price axis. */
+function placeTag() {
+  if (!tag || !series) return;
+  const quote = state.quotes.get(state.selected);
+  const y = quote ? series.priceToCoordinate(quote.price) : null;
+  if (y === null || y === undefined) {
+    tag.hidden = true;
+    return;
+  }
+  tag.hidden = false;
+  tag.textContent = money(quote.price);
+  tag.style.right = `${chart.priceScale("right").width() + 4}px`;
+  tag.style.top = `${Math.round(y - tag.offsetHeight / 2)}px`;
 }
 
 /** Day and night mode: the chart takes its colours from the theme's CSS variables. */
@@ -73,6 +113,7 @@ function restyle() {
   });
   series.applyOptions({ lineColor: cssVar("--copper") });
   renderMarkers();
+  placeTag();
 }
 
 /** Arrows on the chart where simulated headlines moved the selected ticker. */
@@ -85,7 +126,7 @@ function renderMarkers() {
       position: e.move_pct > 0 ? "belowBar" : "aboveBar",
       shape: e.move_pct > 0 ? "arrowUp" : "arrowDown",
       color: e.move_pct > 0 ? cssVar("--up") : cssVar("--down"),
-      text: `${e.move_pct > 0 ? "+" : "-"}${Math.abs(e.move_pct).toFixed(1)}%`,
+      text: `${e.move_pct > 0 ? "+" : "-"}${Math.abs(e.move_pct).toFixed(2)}%`,
     }))
     .sort((a, b) => a.time - b.time);
   markers.setMarkers(mine);
@@ -121,8 +162,9 @@ async function loadHistory(ticker) {
   series.setData(points);
   lastTime = points.length ? points[points.length - 1].time : 0;
   loadedTicker = ticker;
-  chart.timeScale().fitContent();
+  fitWithRoom();
   describeChart();
+  window.requestAnimationFrame(placeTag);
 }
 
 function tick() {
@@ -132,6 +174,7 @@ function tick() {
   const minute = Math.max(lastTime, Math.floor(state.serverTime / 60) * 60);
   series.update({ time: minute, value: quote.price });
   lastTime = minute;
+  window.requestAnimationFrame(placeTag);
 }
 
 export function init() {

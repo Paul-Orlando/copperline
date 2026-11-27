@@ -156,4 +156,30 @@ def scripted_respond(body: dict) -> dict:
         return reply(
             f"Here's a watchlist card for {ticker}.", proposal("watchlist", ticker, action=action)
         )
+    data = _data(body)
+    if data and re.search(r"(?i)how am i doing", text):
+        p = data["portfolio"]
+        if not p["positions"]:
+            return reply(f"You have ${p['cash']:,.2f} in cash and no positions yet.")
+        top = p["positions"][0]
+        return reply(
+            f"Your portfolio is worth ${p['total_value']:,.2f}, with ${p['cash']:,.2f} in cash. "
+            f"Your biggest position is {top['ticker']} at {top['weight_pct']:.2f}% of it. "
+            "Prices are simulated."
+        )
+    if data and re.search(r"(?i)risk", text) and data["portfolio"]["positions"]:
+        top = data["portfolio"]["positions"][0]
+        return reply(
+            f"Your biggest exposure is {top['ticker']}, {top['weight_pct']:.2f}% of your "
+            "portfolio. I can't give investment advice."
+        )
     return reply("Prices in Copperline are simulated. Ask me about your portfolio.")
+
+
+def _data(body: dict) -> dict | None:
+    """The DATA JSON in the system message, as the real model sees it (figures only copied)."""
+    import json as _json
+
+    system = body["messages"][0]["content"]
+    marker = "DATA (from the Copperline server; prices simulated)" + chr(10)
+    return _json.loads(system.split(marker, 1)[1]) if marker in system else None

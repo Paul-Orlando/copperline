@@ -148,10 +148,22 @@ def test_footer_on_every_screen(visitor, phone_visitor):
     expect(footer.get_by_role("link", name="support@copperline.example")).to_have_attribute(
         "href", "mailto:support@copperline.example"
     )
+    # Phone: one line above the bottom tabs everywhere; the full details at the end of More
+    # and of the Portfolio tab (after Orders & alerts).
     phone = phone_visitor.open()
-    for view in ("markets", "trade", "portfolio", "copper", "more"):
+    note = phone.get_by_role("complementary", name="Demo notice")
+    for view in ("markets", "trade", "copper"):
         phone.locator(f'.tabbar button[data-view="{view}"]').click()
-        expect(phone.get_by_role("contentinfo")).to_contain_text(FOOTER[0])
+        expect(note).to_have_text("Simulated trading · not investment advice")
+        expect(note).to_be_in_viewport()
+        expect(phone.get_by_role("contentinfo")).to_be_hidden()
+    for view in ("more", "portfolio"):
+        phone.locator(f'.tabbar button[data-view="{view}"]').click()
+        details = phone.get_by_role("contentinfo")
+        details.scroll_into_view_if_needed()
+        for part in FOOTER:
+            expect(details).to_contain_text(part)
+        expect(details).to_be_visible()
 
 
 def test_logo_favicon_and_app_icons(visitor):

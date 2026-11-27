@@ -2,7 +2,7 @@
 
 Cash, position values, total value, unrealised P&L in dollars and percent, weights, day change,
 and best and worst positions (ranked by percent return). Risk, the API and later the AI all call
-`compute`. Money is rounded to the cent and percentages to one decimal place.
+`compute`. Money is rounded to the cent and percentages to two decimal places.
 """
 
 from collections.abc import Mapping
@@ -158,3 +158,20 @@ def compute(
         best=by_return[-1] if by_return else None,
         worst=by_return[0] if by_return else None,
     )
+
+
+# Concentration: how much of the portfolio sits in the largest single holding.
+CONCENTRATION_RULE = (
+    "Based on your largest holding's share of total value: Low under 25%, Moderate from 25% "
+    "to 40%, High above 40%."
+)
+
+
+def concentration(largest_weight_pct) -> str:
+    """ "Low", "Moderate" or "High", from the largest holding's weight (see CONCENTRATION_RULE)."""
+    weight = dec(largest_weight_pct)
+    if weight > Decimal("40"):
+        return "High"
+    if weight >= Decimal("25"):
+        return "Moderate"
+    return "Low"

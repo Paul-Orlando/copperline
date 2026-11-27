@@ -15,6 +15,9 @@ data/
 *.db
 *.db-journal
 
+# Throwaway scripts and debug output
+.tmp/
+
 # Editors and OS
 .vscode/
 .idea/

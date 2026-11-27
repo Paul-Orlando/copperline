@@ -85,7 +85,7 @@ def test_day_change_from_opening_prices():
     h = Holdings(cash=D("100"), positions=(Position("AAPL", D("10"), D("180")),))
     m = metrics.compute(h, {"AAPL": D("190")}, {"AAPL": D("188")})
     assert m.day_change == D("20.00")  # 10 shares x ($190 - $188)
-    assert m.day_change_pct == D("1.0")  # $20 on $1,980 at the open
+    assert m.day_change_pct == D("1.01")  # $20 on $1,980 at the open
     assert m.position("AAPL").day_change == D("20.00")
     assert metrics.compute(h, {"AAPL": D("190")}).day_change == D("0.00")
 

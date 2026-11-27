@@ -69,7 +69,7 @@ def test_over_position_limit(client):
     # $6,000 of AAPL out of $10,000 would be 60% of the portfolio.
     reason = rejected(buy(client, "AAPL", amount=6000))
     assert "Over the position limit" in reason
-    assert "60.0%" in reason and "50%" in reason
+    assert "60.00%" in reason and "50%" in reason
     assert cash(client) == 10000.0
 
 
