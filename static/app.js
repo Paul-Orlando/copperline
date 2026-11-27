@@ -4,26 +4,18 @@ import { getJSON } from "./js/api.js";
 import * as chart from "./js/chart.js";
 import * as copper from "./js/copper.js";
 import * as dialogs from "./js/dialogs.js";
+import * as nav from "./js/nav.js";
 import * as news from "./js/news.js";
 import * as orders from "./js/orders.js";
 import * as portfolio from "./js/portfolio.js";
 import { emit, on, phoneQuery, state } from "./js/state.js";
+import * as theme from "./js/theme.js";
 import * as ticket from "./js/ticket.js";
 import { toast } from "./js/toast.js";
+import * as tour from "./js/tour.js";
 import * as watchlist from "./js/watchlist.js";
 
-function setView(view) {
-  document.body.dataset.view = view;
-  for (const button of document.querySelectorAll(".tabbar button")) {
-    if (button.dataset.view === view) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
-  }
-}
-
-function initLayout() {
-  for (const button of document.querySelectorAll(".tabbar button")) {
-    button.addEventListener("click", () => setView(button.dataset.view));
-  }
+function initTicketButtons() {
   for (const button of document.querySelectorAll("[data-open-ticket]")) {
     button.addEventListener("click", (event) =>
       emit("open-ticket", { side: button.dataset.openTicket, opener: event.currentTarget }),
@@ -35,7 +27,7 @@ function select({ ticker, fromWatchlist = false }) {
   if (!state.names.has(ticker)) return;
   state.selected = ticker;
   emit("selected", ticker);
-  if (fromWatchlist && phoneQuery.matches) setView("trade");
+  if (fromWatchlist && phoneQuery.matches) nav.setView("trade");
 }
 
 function applyPrices(payload) {
@@ -65,8 +57,11 @@ function connectStream() {
 }
 
 async function boot() {
-  initLayout();
+  theme.init();
+  nav.init();
+  initTicketButtons();
   dialogs.init();
+  tour.init();
   watchlist.init();
   chart.init();
   portfolio.init();
@@ -75,6 +70,7 @@ async function boot() {
   news.init();
   copper.init();
   on("select", select);
+  on("acknowledged", () => tour.startIfNew());
 
   // The first request creates this visitor's guest portfolio; the rest wait for its cookie.
   const me = await dialogs.loadMe();

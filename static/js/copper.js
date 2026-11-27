@@ -293,7 +293,12 @@ async function showDetails(turnId, opener) {
   }
   const raw = el("details", "details-raw");
   raw.append(el("summary", "", "Show the data Copper was given"));
-  raw.append(el("pre", "", JSON.stringify(d.data, null, 2)));
+  const pre = el("pre", "", JSON.stringify(d.data, null, 2));
+  // It scrolls, so it takes keyboard focus (arrow keys scroll it).
+  pre.tabIndex = 0;
+  pre.setAttribute("role", "region");
+  pre.setAttribute("aria-label", "The data Copper was given");
+  raw.append(pre);
   parts.push(raw);
   body.replaceChildren(...parts);
 }

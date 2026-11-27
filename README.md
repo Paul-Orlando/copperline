@@ -29,7 +29,15 @@ The evaluation harness is described in [eval/README.md](eval/README.md).
 
 Copper answers questions about your simulated portfolio and proposes trades (market, limit, stop and stop-limit), cancellations, price alerts and watchlist changes as **order cards**: nothing changes until you press Approve (or turn on auto-execute, which is off by default and capped at $2,500 per order and 3 orders per message). It uses `openai/gpt-oss-120b` on Cerebras through OpenRouter; set `OPENROUTER_API_KEY` in `.env` to use it. Without a key, or when the AI is unavailable, a scripted assistant answers simple requests and says so. Every reply has a **Details** link that shows what Copper was given, the AI call, the checks and what changed.
 
-Screenshots: [desktop](docs/screenshots/desktop.png), [Orders & alerts](docs/screenshots/desktop-orders.png), [phone](docs/screenshots/phone-copper.png) (`uv run python -m scripts.screenshots` retakes them).
+Screenshots (night and day mode): desktop [night](docs/screenshots/desktop-dark.png) and [day](docs/screenshots/desktop-light.png), [Orders & alerts](docs/screenshots/desktop-orders-dark.png), [tour](docs/screenshots/desktop-tour-light.png), phone [Copper](docs/screenshots/phone-copper-dark.png) and [Portfolio](docs/screenshots/phone-portfolio-light.png). `uv run python -m scripts.screenshots` retakes them; `uv run python -m scripts.icons` redraws the app icons from the logo.
+
+## Design and accessibility
+
+- **Identity:** an original logo (a copper rising line in a rounded square) with the Copperline wordmark, drawn as inline SVG, plus the favicon and app icons drawn from the same mark. Copperline Markets, Inc. and its address, phone numbers and email in the footer are fictional.
+- **Screens:** Trade, Orders & alerts, Analytics and Help & support in the top bar (Analytics and Help say "Coming soon" until phases 8 and 9). On a phone, bottom tabs: Markets, Trade, Portfolio (with Orders & alerts), Copper and More. On wide screens the order ticket and Copper share the right column with tabs, so Copper gets the full height.
+- **Night and day mode:** the first visit follows the system setting, and your choice is remembered in this browser.
+- **First-visit tour:** three steps (watchlist, order ticket, Copper) after the "Before you start" card. Skip it, or replay it from **Tour** in the top bar (or **More** on a phone).
+- **Accessibility:** axe-core finds no violations of any severity on any screen or state, in both themes (checked in the browser tests). Every panel has a teaching empty state, there's a skip link, focus returns after every dialog, and reduced motion is respected.
 
 ## Orders, alerts and market events
 

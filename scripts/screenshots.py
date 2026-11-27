@@ -2,6 +2,7 @@
 
     uv run python -m scripts.screenshots
 
+Takes desktop (1440 x 900) and phone (390 x 844) shots in night (dark) and day (light) mode.
 Runs the app on a local port with a throwaway database and a seeded (simulated) market, buys a
 few positions as a guest visitor, places a limit order and an alert, injects two simulated
 market events, then captures each screen. Copper talks to the tests' scripted
@@ -57,28 +58,36 @@ def serve(db_path: str) -> tuple[uvicorn.Server, threading.Thread, str]:
     return server, thread, f"http://127.0.0.1:{port}"
 
 
+def open_ticket(page: Page) -> None:
+    page.get_by_role("tab", name="Order ticket").click()
+
+
 def place_limit_and_alert(page: Page) -> None:
     page.locator('#watchlist .watch-row[data-ticker="AMZN"] .watch-select').click()
+    open_ticket(page)
     page.get_by_label("Order type").select_option("limit")
     page.get_by_role("textbox", name="Shares", exact=True).fill("3")
     page.get_by_role("textbox", name="Limit price").fill("170")
     page.get_by_role("button", name="Buy AMZN").click()
     expect(page.locator("#ticket-message")).to_contain_text("Limit order placed")
     page.get_by_label("Order type").select_option("market")
-    page.get_by_role("tab", name="Orders & alerts").click()
+    page.goto("/#orders")
     page.get_by_role("combobox", name="Ticker", exact=True).fill("TSLA")
     page.get_by_role("textbox", name="Price", exact=True).fill("275")
     page.get_by_role("button", name="Add alert").click()
     expect(page.locator("#alerts-list")).to_contain_text("TSLA")
+    page.goto("/#trade")
 
 
 def open_page(page: Page) -> None:
     page.goto("/")
     page.get_by_role("button", name="I understand").click()
+    page.get_by_role("button", name="Skip tour").click()
     expect(page.locator("#watchlist .watch-row").first).to_be_visible()
 
 
 def buy_positions(page: Page) -> None:
+    open_ticket(page)
     for ticker, qty in BUYS:
         page.locator(f'#watchlist .watch-row[data-ticker="{ticker}"] .watch-select').click()
         page.get_by_role("textbox", name="Shares", exact=True).fill(qty)
@@ -87,14 +96,23 @@ def buy_positions(page: Page) -> None:
 
 
 def ask_copper(page: Page, message: str) -> None:
+    page.get_by_role("tab", name="Copper").click()
     box = page.get_by_role("textbox", name="Message Copper")
     box.fill(message)
     box.press("Enter")
     expect(page.locator("#copper-log .msg-copper").last).to_be_visible()
 
 
+def shoot(page: Page, name: str, full_page: bool = False) -> None:
+    page.wait_for_timeout(400)
+    page.screenshot(path=OUT / name, full_page=full_page)
+    print(f"Wrote {OUT / name}")
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("*.png"):
+        old.unlink()
     with tempfile.TemporaryDirectory() as tmp:
         server, thread, base_url = serve(str(Path(tmp) / "shots.db"))
         try:
@@ -108,37 +126,44 @@ def main() -> None:
                 ask_copper(page, "How am I doing?")
                 ask_copper(page, "Buy $500 of MSFT")
                 page.locator('#watchlist .watch-row[data-ticker="NVDA"] .watch-select').click()
-                page.wait_for_timeout(500)
-                page.screenshot(path=OUT / "desktop.png")
-                print(f"Wrote {OUT / 'desktop.png'}")
-                page.get_by_role("tab", name="Orders & alerts").click()
-                page.wait_for_timeout(300)
-                page.screenshot(path=OUT / "desktop-orders.png")
-                print(f"Wrote {OUT / 'desktop-orders.png'}")
+                state = desktop.storage_state()
 
-                # The phone shares the desktop visitor's cookie, so it shows the same portfolio.
-                phone = browser.new_context(
-                    viewport=PHONE,
-                    base_url=base_url,
-                    storage_state=desktop.storage_state(),
-                    is_mobile=True,
-                    has_touch=True,
-                )
-                page = phone.new_page()
-                page.goto("/")
-                expect(page.locator("#watchlist .watch-row").first).to_be_visible()
-                page.wait_for_timeout(300)
-                for view in ("markets", "portfolio", "trade", "copper"):
-                    page.locator(f'.tabbar button[data-view="{view}"]').click()
-                    page.wait_for_timeout(300)
-                    path = OUT / f"phone-{view}.png"
-                    page.screenshot(path=path)
-                    print(f"Wrote {path}")
-                page.locator('.tabbar button[data-view="portfolio"]').click()
-                page.get_by_role("tab", name="Orders & alerts").click()
-                page.wait_for_timeout(300)
-                page.screenshot(path=OUT / "phone-orders.png", full_page=True)
-                print(f"Wrote {OUT / 'phone-orders.png'}")
+                # Each theme is a fresh browser that only shares the visitor's cookie, so the
+                # first visit follows the system setting (the colour scheme here).
+                for theme in ("dark", "light"):
+                    ctx = browser.new_context(
+                        viewport=DESKTOP,
+                        base_url=base_url,
+                        color_scheme=theme,
+                        storage_state={"cookies": state["cookies"], "origins": []},
+                    )
+                    page = ctx.new_page()
+                    page.goto("/")
+                    page.locator('#watchlist .watch-row[data-ticker="NVDA"] .watch-select').click()
+                    shoot(page, f"desktop-{theme}.png")
+                    page.goto("/#orders")
+                    shoot(page, f"desktop-orders-{theme}.png")
+                    page.goto("/#trade")
+                    page.get_by_role("button", name="Tour").click()
+                    shoot(page, f"desktop-tour-{theme}.png")
+                    page.get_by_role("button", name="Skip tour").click()
+                    ctx.close()
+
+                    phone = browser.new_context(
+                        viewport=PHONE,
+                        base_url=base_url,
+                        color_scheme=theme,
+                        storage_state={"cookies": state["cookies"], "origins": []},
+                        is_mobile=True,
+                        has_touch=True,
+                    )
+                    page = phone.new_page()
+                    page.goto("/")
+                    expect(page.locator("#watchlist .watch-row").first).to_be_visible()
+                    for view in ("markets", "trade", "portfolio", "copper", "more"):
+                        page.locator(f'.tabbar button[data-view="{view}"]').click()
+                        shoot(page, f"phone-{view}-{theme}.png")
+                    phone.close()
                 browser.close()
         finally:
             server.should_exit = True

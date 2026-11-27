@@ -3,7 +3,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.conftest import select_ticker
+from tests.browser.conftest import open_orders_page, open_ticket, select_ticker
 
 pytestmark = pytest.mark.browser
 
@@ -11,6 +11,7 @@ NOTICE = "Demo only: simulated prices, virtual money, not investment advice"
 
 
 def fill_ticket(page, quantity: str, side: str = "buy", mode: str = "shares"):
+    open_ticket(page)
     page.locator(f'label[for="side-{side}"]').click()
     page.locator(f'label[for="mode-{mode}"]').click()
     label = "Shares" if mode == "shares" else "Dollar amount"
@@ -47,7 +48,15 @@ def test_page_loads_with_notice_and_first_visit_card(visitor):
     expect(page.get_by_role("switch", name="Auto-execute")).to_have_attribute(
         "aria-checked", "false"
     )
-    for selector in ("#ticket-submit", "#copper", "#tab-orders", "#reset-open"):
+    for selector in (
+        "#copper-input",
+        "#tab-ticket",
+        ".main-nav",
+        ".topbar .theme-toggle",
+        "#reset-open",
+        "#positions-empty",
+        ".site-footer",
+    ):
         box = page.locator(selector).bounding_box()
         assert box and box["y"] + box["height"] <= 900, selector
     assert visitor.errors == []
@@ -66,7 +75,7 @@ def test_buy_one_aapl(visitor):
     expect(row).to_have_count(1)
     expect(row).to_contain_text("AAPL")
     expect(page.locator("#ticket-cash")).to_have_text("$9,810.00")
-    page.get_by_role("tab", name="Orders & alerts").click()
+    open_orders_page(page)
     expect(page.locator("#history-body tr").first).to_contain_text("Buy AAPL")
     assert visitor.errors == []
 

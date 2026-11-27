@@ -8,8 +8,11 @@ import pytest
 CSS = (Path(__file__).resolve().parent.parent / "static" / "styles.css").read_text(encoding="utf-8")
 ROOT = re.search(r":root\s*\{(.*?)\}", CSS, re.S).group(1)
 TOKENS = dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", ROOT))
+LIGHT_BLOCK = re.search(r':root\[data-theme="light"\]\s*\{(.*?)\}', CSS, re.S).group(1)
+LIGHT = {**TOKENS, **dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", LIGHT_BLOCK))}
+THEMES = {"night": TOKENS, "day": LIGHT}
 
-# (text colour, background) pairs that appear on screen.
+# (text colour, background) pairs that appear on screen, in both themes.
 TEXT_PAIRS = [
     ("text", "bg"),
     ("text", "surface"),
@@ -43,16 +46,25 @@ def contrast(a: str, b: str) -> float:
     return (la + 0.05) / (lb + 0.05)
 
 
+@pytest.mark.parametrize("theme", THEMES)
 @pytest.mark.parametrize("fg, bg", TEXT_PAIRS)
-def test_text_contrast(fg, bg):
-    ratio = contrast(TOKENS[fg], TOKENS[bg])
-    assert ratio >= 4.5, f"--{fg} on --{bg} is {ratio:.2f}:1"
+def test_text_contrast(theme, fg, bg):
+    tokens = THEMES[theme]
+    ratio = contrast(tokens[fg], tokens[bg])
+    assert ratio >= 4.5, f"{theme}: --{fg} on --{bg} is {ratio:.2f}:1"
 
 
-def test_focus_ring_visible():
+@pytest.mark.parametrize("theme", THEMES)
+def test_focus_ring_visible(theme):
     # Non-text contrast for the focus outline: at least 3:1 against the page and panels.
+    tokens = THEMES[theme]
     for bg in ("bg", "surface", "surface-2"):
-        assert contrast(TOKENS["focus"], TOKENS[bg]) >= 3
+        assert contrast(tokens["focus"], tokens[bg]) >= 3
+
+
+def test_day_mode_sets_every_colour():
+    day_names = set(re.findall(r"--([\w-]+):\s*#", LIGHT_BLOCK))
+    assert set(TOKENS) <= day_names, set(TOKENS) - day_names
 
 
 def test_copper_accent_is_the_plan_colour():

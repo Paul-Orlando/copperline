@@ -1,40 +1,70 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Copperline · Trade (demo)</title>
+  <meta name="theme-color" content="#111315">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"
           integrity="sha384-qGyrXqhWsMe1Lr86L5fJi0yolgjPNWh66KdDZpqJs28GQzwhNfqrIi26VP6NJ0EP"
           crossorigin="anonymous" defer></script>
   <script type="module" src="/app.js"></script>
 </head>
-<body data-view="markets">
-  <a class="skip-link" href="#ticket-heading">Skip to the order ticket</a>
+<body data-view="markets" data-page="trade">
+  <a class="skip-link" href="#main">Skip to main content</a>
 
-  <p class="demo-strip" role="note">
-    Demo only: simulated prices, virtual money, not investment advice.
-    Copperline Markets, Inc. is fictional.
-  </p>
-
-  <header class="topbar">
-    <h1 class="wordmark">Copperline</h1>
-    <dl class="topbar-figures">
-      <div>
-        <dt>Total value</dt>
-        <dd id="total-value" class="num">—</dd>
+  <header class="site-header">
+    <p class="demo-strip" role="note">
+      Demo only: simulated prices, virtual money, not investment advice.
+      Copperline Markets, Inc. is fictional.
+    </p>
+    <div class="topbar">
+      <h1 class="brand-heading">
+      <a class="brand" href="#trade">
+          <svg class="logo-mark" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" focusable="false">
+            <rect x="1" y="1" width="30" height="30" rx="8" class="logo-bg"/>
+            <polyline points="7,22 13,16 17,19 25,10" class="logo-line"/>
+            <polyline points="20,10 25,10 25,15" class="logo-line"/>
+          </svg>
+          <span class="wordmark">Copperline</span>
+        </a>
+      </h1>
+      <nav class="main-nav" aria-label="Main">
+        <a href="#trade" data-page="trade" aria-current="page">Trade</a>
+        <a href="#orders" data-page="orders">Orders &amp; alerts <span id="orders-count" class="count"></span></a>
+        <a href="#analytics" data-page="analytics">Analytics</a>
+        <a href="#help" data-page="help">Help &amp; support</a>
+      </nav>
+      <dl class="topbar-figures">
+        <div>
+          <dt>Total value</dt>
+          <dd id="total-value" class="num">—</dd>
+        </div>
+        <div class="day-change-item">
+          <dt>Day change</dt>
+          <dd id="day-change" class="num">—</dd>
+        </div>
+      </dl>
+      <span class="sim-badge" title="Prices are simulated">SIM</span>
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-quiet tour-open">Tour</button>
+        <button type="button" class="theme-toggle" aria-pressed="true">
+          <svg class="theme-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path class="icon-moon" d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5a6.5 6.5 0 0 1 .9-3.3A8.5 8.5 0 1 0 18.8 11.7a6.5 6.5 0 0 1-3.3.9z"/><g class="icon-sun"><circle cx="10" cy="10" r="3.6"/><path d="M10 1.5v2.4M10 16.1v2.4M1.5 10h2.4M16.1 10h2.4M4 4l1.7 1.7M14.3 14.3 16 16M4 16l1.7-1.7M14.3 5.7 16 4"/></g></svg>
+          <span class="theme-label">Night mode</span>
+        </button>
+        <button type="button" id="reset-open" class="btn btn-quiet">Reset portfolio</button>
       </div>
-      <div>
-        <dt>Day change</dt>
-        <dd id="day-change" class="num">—</dd>
-      </div>
-    </dl>
-    <span class="sim-badge" title="Prices are simulated">SIM</span>
-    <button type="button" id="reset-open" class="btn btn-quiet">Reset portfolio</button>
+    </div>
   </header>
 
-  <main class="layout" id="main">
+  <main id="main" class="pages" tabindex="-1">
+  <div class="layout page page-trade">
     <section id="markets" class="panel watch-panel" aria-labelledby="watch-heading">
       <h2 id="watch-heading" class="panel-title">Watchlist</h2>
       <form id="watch-add" class="watch-add" autocomplete="off">
@@ -83,19 +113,16 @@
     </section>
 
     <section id="portfolio" class="panel portfolio-panel" aria-labelledby="portfolio-heading">
-      <h2 id="portfolio-heading" class="visually-hidden">Portfolio</h2>
       <dl class="phone-only phone-summary">
         <div><dt>Total value</dt><dd id="phone-total" class="num">—</dd></div>
         <div><dt>Cash</dt><dd id="phone-cash" class="num">—</dd></div>
         <div><dt>Unrealised P&amp;L</dt><dd id="phone-pnl" class="num">—</dd></div>
       </dl>
-      <div class="tabs" role="tablist" aria-label="Portfolio">
-        <button type="button" role="tab" id="tab-positions" aria-selected="true"
-                aria-controls="panel-positions">Positions</button>
-        <button type="button" role="tab" id="tab-orders" aria-selected="false"
-                aria-controls="panel-orders" tabindex="-1">Orders &amp; alerts <span id="orders-count" class="count"></span></button>
+      <div class="panel-head">
+        <h2 id="portfolio-heading" class="panel-title">Positions</h2>
+        <a class="panel-link wide-only" href="#orders">Open orders, alerts and history</a>
       </div>
-      <div role="tabpanel" id="panel-positions" class="tabpanel" aria-labelledby="tab-positions" tabindex="0">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Positions table">
         <table id="positions-table" class="data-table" hidden>
           <thead>
             <tr>
@@ -112,71 +139,14 @@
         </table>
         <p id="positions-empty" class="empty">No positions yet. Pick a ticker and use the order ticket.</p>
       </div>
-      <div role="tabpanel" id="panel-orders" class="tabpanel orders-panel" aria-labelledby="tab-orders" tabindex="0" hidden>
-        <section aria-labelledby="open-orders-heading">
-          <h3 id="open-orders-heading" class="sub-title">Open orders</h3>
-          <table id="open-orders-table" class="data-table" hidden>
-            <thead>
-              <tr>
-                <th scope="col">Order</th>
-                <th scope="col">Type</th>
-                <th scope="col" class="r">Shares</th>
-                <th scope="col" class="r">Price</th>
-                <th scope="col" class="wide-only">Placed</th>
-                <th scope="col"><span class="visually-hidden">Cancel</span></th>
-              </tr>
-            </thead>
-            <tbody id="open-orders-body"></tbody>
-          </table>
-          <p id="open-orders-empty" class="empty">No open orders. Choose Limit, Stop or Stop-limit in the order ticket to place one.</p>
-        </section>
-        <section aria-labelledby="alerts-heading">
-          <h3 id="alerts-heading" class="sub-title">Price alerts</h3>
-          <form id="alert-form" class="alert-form" autocomplete="off" novalidate>
-            <div>
-              <label for="alert-ticker" class="small-label">Ticker</label>
-              <input id="alert-ticker" name="ticker" list="ticker-options" maxlength="40">
-            </div>
-            <div>
-              <label for="alert-condition" class="small-label">When the price is</label>
-              <select id="alert-condition" name="condition">
-                <option value="above">Above</option>
-                <option value="below">Below</option>
-              </select>
-            </div>
-            <div>
-              <label for="alert-price" class="small-label">Price</label>
-              <input id="alert-price" name="price" type="text" inputmode="decimal" placeholder="$0.00"
-                     aria-describedby="alert-message">
-            </div>
-            <button type="submit" class="btn">Add alert</button>
-          </form>
-          <p id="alert-message" class="form-message" aria-live="polite"></p>
-          <ul id="alerts-list" class="alerts-list"></ul>
-          <p id="alerts-empty" class="empty">No alerts. An alert tells you once when a price crosses your level; it never trades.</p>
-        </section>
-        <section aria-labelledby="history-heading">
-          <h3 id="history-heading" class="sub-title">Order history</h3>
-          <table id="history-table" class="data-table" hidden>
-            <thead>
-              <tr>
-                <th scope="col">Time</th>
-                <th scope="col">Order</th>
-                <th scope="col">Status</th>
-                <th scope="col" class="r">Shares</th>
-                <th scope="col" class="r wide-only">Price</th>
-                <th scope="col" class="r">Total</th>
-              </tr>
-            </thead>
-            <tbody id="history-body"></tbody>
-          </table>
-          <p id="history-empty" class="empty">No orders yet. Fills, cancelled and failed orders appear here.</p>
-        </section>
-      </div>
     </section>
 
-    <div class="side">
-      <section id="ticket" class="panel ticket" aria-labelledby="ticket-heading">
+    <div class="side" data-tab="copper">
+      <div class="tabs side-tabs" role="tablist" aria-label="Order ticket and Copper">
+        <button type="button" role="tab" id="tab-ticket" aria-selected="false" aria-controls="ticket" tabindex="-1">Order ticket</button>
+        <button type="button" role="tab" id="tab-copper" aria-selected="true" aria-controls="copper">Copper <span class="tab-sub">AI assistant</span></button>
+      </div>
+      <section id="ticket" class="panel ticket" aria-labelledby="ticket-heading" role="tabpanel">
         <div class="sheet-bar phone-only">
           <button type="button" id="ticket-close" class="btn btn-quiet" aria-label="Close the order ticket">Close</button>
         </div>
@@ -235,8 +205,7 @@
           <p id="ticket-type-help" class="small muted">Market order at the current simulated price. Fractional shares to 4 decimal places.</p>
         </form>
       </section>
-
-      <section id="copper" class="panel copper-panel" aria-labelledby="copper-heading">
+      <section id="copper" class="panel copper-panel" aria-labelledby="copper-heading" role="tabpanel">
         <div class="copper-head">
           <h2 id="copper-heading" class="panel-title">Copper <span class="copper-sub">AI assistant</span></h2>
           <button type="button" id="auto-execute" class="switch" role="switch" aria-checked="false"
@@ -267,19 +236,145 @@
         <p id="copper-note" class="small muted copper-note">Copper is an AI and can make mistakes. Simulated prices; not investment advice.</p>
       </section>
     </div>
+  </div>
+
+  <section id="orders-page" class="panel page page-orders orders-panel" aria-labelledby="orders-heading">
+    <h2 id="orders-heading" class="panel-title page-title" tabindex="-1">Orders &amp; alerts</h2>
+    <div class="orders-grid">
+      <div class="orders-col">
+        <section aria-labelledby="open-orders-heading">
+          <h3 id="open-orders-heading" class="sub-title">Open orders</h3>
+          <table id="open-orders-table" class="data-table" hidden>
+            <thead>
+              <tr>
+                <th scope="col">Order</th>
+                <th scope="col">Type</th>
+                <th scope="col" class="r">Shares</th>
+                <th scope="col" class="r">Price</th>
+                <th scope="col" class="wide-only">Placed</th>
+                <th scope="col"><span class="visually-hidden">Cancel</span></th>
+              </tr>
+            </thead>
+            <tbody id="open-orders-body"></tbody>
+          </table>
+          <p id="open-orders-empty" class="empty">No open orders. Choose Limit, Stop or Stop-limit in the order ticket to place one.</p>
+        </section>
+        <section aria-labelledby="alerts-heading">
+          <h3 id="alerts-heading" class="sub-title">Price alerts</h3>
+          <form id="alert-form" class="alert-form" autocomplete="off" novalidate>
+            <div>
+              <label for="alert-ticker" class="small-label">Ticker</label>
+              <input id="alert-ticker" name="ticker" list="ticker-options" maxlength="40">
+            </div>
+            <div>
+              <label for="alert-condition" class="small-label">When the price is</label>
+              <select id="alert-condition" name="condition">
+                <option value="above">Above</option>
+                <option value="below">Below</option>
+              </select>
+            </div>
+            <div>
+              <label for="alert-price" class="small-label">Price</label>
+              <input id="alert-price" name="price" type="text" inputmode="decimal" placeholder="$0.00"
+                     aria-describedby="alert-message">
+            </div>
+            <button type="submit" class="btn">Add alert</button>
+          </form>
+          <p id="alert-message" class="form-message" aria-live="polite"></p>
+          <ul id="alerts-list" class="alerts-list"></ul>
+          <p id="alerts-empty" class="empty">No alerts. An alert tells you once when a price crosses your level; it never trades.</p>
+        </section>
+      </div>
+      <div class="orders-col">
+        <section aria-labelledby="history-heading">
+          <h3 id="history-heading" class="sub-title">Order history</h3>
+          <table id="history-table" class="data-table" hidden>
+            <thead>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">Order</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="r">Shares</th>
+                <th scope="col" class="r wide-only">Price</th>
+                <th scope="col" class="r">Total</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+          <p id="history-empty" class="empty">No orders yet. Fills, cancelled and failed orders appear here.</p>
+        </section>
+
+      </div>
+    </div>
+  </section>
+
+  <section id="analytics-page" class="panel page page-analytics coming-soon" aria-labelledby="analytics-heading">
+    <h2 id="analytics-heading" class="panel-title page-title" tabindex="-1">Analytics <span class="soon-badge">Coming soon</span></h2>
+    <p>Your performance will live here: return against a benchmark, win rate, realised P&amp;L, your best and worst trades and the largest drawdown, all worked out by the server from your simulated trades.</p>
+    <p class="muted">Until then, the Positions table on the Trade screen shows each holding's value and unrealised P&amp;L, and Copper can answer questions about them.</p>
+    <a class="btn" href="#trade">Back to Trade</a>
+  </section>
+
+  <section id="help-page" class="panel page page-help coming-soon" aria-labelledby="help-heading">
+    <h2 id="help-heading" class="panel-title page-title" tabindex="-1">Help &amp; support <span class="soon-badge">Coming soon</span></h2>
+    <p>The help centre, support cases and callback requests are coming soon, with Copperline Support's own assistant.</p>
+    <p class="muted">For now: take the tour again for the basics, ask Copper about your portfolio, or reach the (fictional) client support line at (704) 555-0188.</p>
+    <div class="soon-actions">
+      <button type="button" class="btn tour-open">Take the tour</button>
+      <a class="btn btn-quiet" href="#trade">Back to Trade</a>
+    </div>
+  </section>
+
+  <section id="more" class="panel more-panel phone-view" aria-labelledby="more-heading">
+    <h2 id="more-heading" class="panel-title">More</h2>
+    <ul class="more-list">
+      <li><a href="#analytics" class="more-link">Analytics <span class="soon-badge">Coming soon</span></a></li>
+      <li><a href="#help" class="more-link">Help &amp; support <span class="soon-badge">Coming soon</span></a></li>
+    </ul>
+    <div class="more-actions">
+      <button type="button" class="theme-toggle" aria-pressed="true">
+        <svg class="theme-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path class="icon-moon" d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5a6.5 6.5 0 0 1 .9-3.3A8.5 8.5 0 1 0 18.8 11.7a6.5 6.5 0 0 1-3.3.9z"/><g class="icon-sun"><circle cx="10" cy="10" r="3.6"/><path d="M10 1.5v2.4M10 16.1v2.4M1.5 10h2.4M16.1 10h2.4M4 4l1.7 1.7M14.3 14.3 16 16M4 16l1.7-1.7M14.3 5.7 16 4"/></g></svg>
+        <span class="theme-label">Night mode</span>
+      </button>
+      <button type="button" class="btn tour-open">Take the tour</button>
+      <button type="button" id="reset-open-phone" class="btn btn-quiet">Reset portfolio</button>
+    </div>
+  </section>
   </main>
+
+  <footer class="site-footer">
+    <address>
+      <strong>Copperline Markets, Inc.</strong> (fictional) · 1400 Larkspur Avenue, Suite 610, Charlotte, NC 28202 ·
+      Main line <a href="tel:+17045550140">(704) 555-0140</a> ·
+      Client support <a href="tel:+17045550188">(704) 555-0188</a>, Mon–Fri 8 am–8 pm ET, Sat 9 am–1 pm ET ·
+      <a href="mailto:support@copperline.example">support@copperline.example</a>
+    </address>
+    <p class="footer-note">Simulated trading · not investment advice</p>
+  </footer>
 
   <nav class="tabbar phone-only" aria-label="Sections">
     <button type="button" data-view="markets" aria-current="page">Markets</button>
-    <button type="button" data-view="portfolio">Portfolio</button>
     <button type="button" data-view="trade">Trade</button>
+    <button type="button" data-view="portfolio">Portfolio</button>
     <button type="button" data-view="copper">Copper</button>
+    <button type="button" data-view="more">More</button>
   </nav>
 
   <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
   <div id="toasts" class="toasts"></div>
   <div id="announcer" class="visually-hidden" aria-live="polite"></div>
   <div id="alerter" class="visually-hidden" role="alert"></div>
+
+  <dialog id="tour" class="tour-dialog" aria-labelledby="tour-heading" aria-describedby="tour-body">
+    <p id="tour-step" class="tour-step">Step 1 of 3</p>
+    <h2 id="tour-heading">Watchlist</h2>
+    <p id="tour-body"></p>
+    <div class="dialog-actions tour-actions">
+      <button type="button" id="tour-skip" class="btn btn-quiet">Skip tour</button>
+      <button type="button" id="tour-back" class="btn">Back</button>
+      <button type="button" id="tour-next" class="btn btn-primary">Next</button>
+    </div>
+  </dialog>
 
   <dialog id="welcome" aria-labelledby="welcome-heading" aria-describedby="welcome-body">
     <h2 id="welcome-heading">Before you start</h2>

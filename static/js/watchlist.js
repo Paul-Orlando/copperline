@@ -122,10 +122,7 @@ function updateRow(li, flash = true) {
   priceEl.textContent = money(quote.price);
   priceEl.dataset.value = String(quote.price);
   renderChange(li.querySelector(".w-change"), quote.change, [signedPct(quote.change_pct)]);
-  li.querySelector(".watch-select").setAttribute(
-    "aria-label",
-    `${quote.ticker}, ${quote.name}, ${money(quote.price)}, ${signedPct(quote.change_pct)} today`,
-  );
+  // The row's own text is its name: ticker, company, price and the day's change (with up/down).
   if (flash && before !== null && before !== quote.price && !reducedMotion.matches) {
     priceEl.classList.remove("flash-up", "flash-down");
     void priceEl.offsetWidth; // restart the animation

@@ -59,3 +59,35 @@ def test_js_modules_served(client):
         res = client.get(f"/js/{name}.js")
         assert res.status_code == 200, name
         assert "javascript" in res.headers["content-type"]
+
+
+def test_identity_navigation_and_footer(client):
+    html = " ".join(client.get("/").text.split())
+    assert 'class="logo-mark"' in html and '<span class="wordmark">Copperline</span>' in html
+    assert '<nav class="main-nav" aria-label="Main">' in html
+    for link in ("Trade", "Orders &amp; alerts", "Analytics", "Help &amp; support"):
+        assert f">{link}" in html, link
+    assert html.count("Coming soon") >= 2
+    for part in (
+        "Copperline Markets, Inc.</strong> (fictional)",
+        "1400 Larkspur Avenue, Suite 610, Charlotte, NC 28202",
+        'Main line <a href="tel:+17045550140">(704) 555-0140</a>',
+        'Client support <a href="tel:+17045550188">(704) 555-0188</a>, Mon–Fri 8 am–8 pm ET, '
+        "Sat 9 am–1 pm ET",
+        "support@copperline.example",
+        "Simulated trading · not investment advice",
+    ):
+        assert part in html, part
+    assert '<a class="skip-link" href="#main">Skip to main content</a>' in html
+    assert "fonts.googleapis" not in html and "fonts.gstatic" not in html  # no font host
+
+
+def test_icons_and_manifest_served(client):
+    assert client.get("/favicon.svg").headers["content-type"].startswith("image/svg+xml")
+    for name in ("icon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"):
+        res = client.get(f"/icons/{name}")
+        assert res.status_code == 200 and res.headers["content-type"] == "image/png", name
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    assert manifest.json()["name"] == "Copperline (demo)"
+    assert client.get("/js/theme-init.js").status_code == 200

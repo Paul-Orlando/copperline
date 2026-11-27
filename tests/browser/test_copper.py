@@ -5,6 +5,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from tests.browser.conftest import open_orders_page
+
 pytestmark = pytest.mark.browser
 
 
@@ -36,7 +38,7 @@ def test_approve_a_trade_card(visitor):
     expect(page.locator("#announcer")).to_have_text("Bought 2 AAPL at $190.00 ($380.00).")
     expect(page.locator("#positions-body")).to_contain_text("AAPL")
     expect(page.locator("#ticket-cash")).to_have_text("$9,620.00")
-    page.get_by_role("tab", name="Orders & alerts").click()
+    open_orders_page(page)
     expect(page.locator("#history-body")).to_contain_text("Buy AAPL")
     expect(page.locator("#history-body")).to_contain_text("Filled")
     assert visitor.errors == []

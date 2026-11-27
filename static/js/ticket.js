@@ -4,6 +4,7 @@
 
 import { postJSON } from "./api.js";
 import { money, shares } from "./format.js";
+import { showSideTab } from "./nav.js";
 import { announce, emit, on, phoneQuery, state } from "./state.js";
 
 const $ = (id) => document.getElementById(id);
@@ -189,6 +190,7 @@ export function openTicket({ side: wanted, quantity, orderType: type, limitPrice
   }
   renderStatic();
   schedulePreview();
+  if (!phoneQuery.matches) showSideTab("ticket");
   if (phoneQuery.matches) {
     opener = from || document.activeElement;
     document.body.classList.add("sheet-open");

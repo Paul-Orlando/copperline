@@ -82,21 +82,31 @@ def browser():
 class Visitor:
     """One visitor's page, with console errors and CSP violations collected."""
 
-    def __init__(self, browser: Browser, base_url: str, viewport: dict):
-        self.context = browser.new_context(viewport=viewport, base_url=base_url)
+    def __init__(
+        self, browser: Browser, base_url: str, viewport: dict, color_scheme: str = "dark", **extra
+    ):
+        self.context = browser.new_context(
+            viewport=viewport, base_url=base_url, color_scheme=color_scheme, **extra
+        )
         self.page: Page = self.context.new_page()
         self.errors: list[str] = []
         self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
 
-    def open(self, acknowledge: bool = True) -> Page:
-        self.page.goto("/")
+    def open(self, acknowledge: bool = True, tour: bool = False, path: str = "/") -> Page:
+        self.page.goto(path)
         if acknowledge:
             dialog = self.page.get_by_role("dialog", name="Before you start")
             expect(dialog).to_be_visible()
             dialog.get_by_role("button", name="I understand").click()
             expect(dialog).to_be_hidden()
-        expect(self.page.locator("#watchlist .watch-row").first).to_be_visible()
+            tour_dialog = self.page.locator("#tour")
+            expect(tour_dialog).to_be_visible()  # the first-visit tour follows the card
+            if not tour:
+                tour_dialog.get_by_role("button", name="Skip tour").click()
+                expect(tour_dialog).to_be_hidden()
+                expect(self.page.locator("#main")).to_be_focused()  # focus comes back
+        expect(self.page.locator("#watchlist .watch-row").first).to_be_attached()
         return self.page
 
     def close(self):
@@ -124,3 +134,36 @@ def select_ticker(page: Page, ticker: str) -> None:
 
 def money_text(value: str) -> re.Pattern:
     return re.compile(re.escape(value))
+
+
+def open_ticket(page: Page) -> None:
+    """On wider screens the order ticket shares the right column with Copper, behind a tab."""
+    tab = page.get_by_role("tab", name="Order ticket")
+    if tab.is_visible():
+        tab.click()
+    expect(page.locator("#ticket-submit")).to_be_visible()
+
+
+def open_orders_page(page: Page) -> None:
+    page.get_by_role("navigation", name="Main").get_by_role(
+        "link", name=re.compile("Orders")
+    ).click()
+    expect(page.get_by_role("heading", name="Orders & alerts", level=2)).to_be_visible()
+
+
+_AXE = None
+
+
+def axe_violations(page: Page) -> list[str]:
+    """Every axe-core violation on the page, of any severity, as readable lines."""
+    global _AXE
+    from axe_playwright_python.sync_playwright import Axe
+
+    _AXE = _AXE or Axe()
+    page.wait_for_timeout(250)  # let transitions settle
+    results = _AXE.run(page).response
+    lines = []
+    for v in results["violations"]:
+        targets = "; ".join(str(n["target"]) for n in v["nodes"][:4])
+        lines.append(f"{v['id']} ({v['impact']}): {v['help']} -> {targets}")
+    return lines

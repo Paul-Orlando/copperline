@@ -62,6 +62,19 @@ function ensureChart() {
   return true;
 }
 
+/** Day and night mode: the chart takes its colours from the theme's CSS variables. */
+function restyle() {
+  if (!chart) return;
+  chart.applyOptions({
+    layout: { background: { type: "solid", color: cssVar("--surface") }, textColor: cssVar("--muted") },
+    grid: { vertLines: { color: cssVar("--surface-2") }, horzLines: { color: cssVar("--surface-2") } },
+    rightPriceScale: { borderColor: cssVar("--border") },
+    timeScale: { borderColor: cssVar("--border") },
+  });
+  series.applyOptions({ lineColor: cssVar("--copper") });
+  renderMarkers();
+}
+
 /** Arrows on the chart where simulated headlines moved the selected ticker. */
 function renderMarkers() {
   if (!markers || loadedTicker !== state.selected) return 0;
@@ -133,4 +146,5 @@ export function init() {
   on("events", () => {
     if (series && loadedTicker) describeChart();
   });
+  on("theme", restyle);
 }

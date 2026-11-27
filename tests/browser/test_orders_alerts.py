@@ -11,7 +11,7 @@ from app.db import connect
 from app.main import app
 from app.settings import get_settings
 from eval.fixture import EVAL_PRICES
-from tests.browser.conftest import select_ticker
+from tests.browser.conftest import open_orders_page, open_ticket, select_ticker
 
 pytestmark = pytest.mark.browser
 
@@ -29,6 +29,7 @@ def run_order_check(market, prices: dict) -> None:
 def test_place_and_cancel_a_limit_order(visitor):
     page = visitor.open()
     select_ticker(page, "AMZN")
+    open_ticket(page)
     page.get_by_label("Order type").select_option("limit")
     expect(page.get_by_role("textbox", name="Limit price")).to_be_visible()
     expect(page.get_by_role("textbox", name="Stop price")).to_be_hidden()
@@ -54,8 +55,9 @@ def test_place_and_cancel_a_limit_order(visitor):
     )
     expect(page.locator("#ticket-cash")).to_have_text("$10,000.00")  # nothing filled
 
-    page.get_by_role("tab", name=re.compile(r"Orders & alerts")).click()
-    expect(page.get_by_role("tab", name=re.compile(r"Orders & alerts"))).to_contain_text("(1)")
+    nav = page.get_by_role("navigation", name="Main")
+    expect(nav.get_by_role("link", name=re.compile("Orders"))).to_contain_text("(1)")
+    open_orders_page(page)
     row = page.locator("#open-orders-body tr")
     expect(row).to_have_count(1)
     expect(row).to_contain_text("Buy AMZN")
@@ -73,7 +75,7 @@ def test_place_and_cancel_a_limit_order(visitor):
 
 def test_alert_toast(visitor, market):
     page = visitor.open()
-    page.get_by_role("tab", name=re.compile(r"Orders & alerts")).click()
+    open_orders_page(page)
     page.get_by_role("combobox", name="Ticker", exact=True).fill("TSLA")
     page.get_by_label("When the price is").select_option("above")
     page.get_by_role("textbox", name="Price", exact=True).fill("260")
@@ -123,7 +125,7 @@ def test_news_strip_shows_simulated_headlines(visitor, market):
 def test_orders_and_alerts_on_the_phone(phone_visitor):
     page = phone_visitor.open()
     page.locator('.tabbar button[data-view="portfolio"]').click()
-    page.get_by_role("tab", name=re.compile(r"Orders & alerts")).click()
+    expect(page.get_by_role("heading", name="Orders & alerts")).to_be_visible()
     expect(page.get_by_role("heading", name="Open orders")).to_be_visible()
     expect(page.get_by_role("heading", name="Price alerts")).to_be_visible()
     expect(page.get_by_role("heading", name="Order history")).to_be_visible()

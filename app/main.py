@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import mimetypes
 import sqlite3
 import time
 from contextlib import asynccontextmanager, suppress
@@ -22,6 +23,7 @@ from app.sessions import GuestCookieMiddleware
 from app.settings import Settings, get_settings
 
 logger = logging.getLogger("copperline")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 

@@ -18,7 +18,10 @@ async function acknowledge() {
   button.disabled = true;
   const res = await postJSON("/api/me/acknowledge");
   button.disabled = false;
-  if (res.ok) $("welcome").close();
+  if (res.ok) {
+    $("welcome").close();
+    emit("acknowledged");
+  }
 }
 
 async function reset() {
@@ -41,13 +44,19 @@ export async function loadMe() {
   return res.ok ? res.data : null;
 }
 
+let resetOpener = null;
+
 export function init() {
   $("welcome-ok").addEventListener("click", acknowledge);
-  $("reset-open").addEventListener("click", () => {
-    $("reset-dialog").showModal();
-    $("reset-cancel").focus();
-  });
+  for (const id of ["reset-open", "reset-open-phone"]) {
+    $(id).addEventListener("click", (event) => {
+      resetOpener = event.currentTarget;
+      $("reset-dialog").showModal();
+      $("reset-cancel").focus();
+    });
+  }
   $("reset-cancel").addEventListener("click", () => $("reset-dialog").close());
   $("reset-confirm").addEventListener("click", reset);
-  $("reset-dialog").addEventListener("close", () => $("reset-open").focus());
+  // Focus goes back to the button that opened the dialog.
+  $("reset-dialog").addEventListener("close", () => (resetOpener || $("reset-open")).focus());
 }
