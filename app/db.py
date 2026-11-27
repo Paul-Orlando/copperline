@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS users (
     user_id         TEXT PRIMARY KEY,
     cash            REAL NOT NULL,
     created_at      TEXT NOT NULL,
-    acknowledged_at TEXT
+    acknowledged_at TEXT,
+    auto_execute    INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS positions (
     user_id  TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -47,10 +48,50 @@ CREATE TABLE IF NOT EXISTS watchlist (
     added_at TEXT NOT NULL,
     PRIMARY KEY (user_id, ticker)
 );
+-- One row per message to Copper: the reply and the audit ("Why did Copper do that?").
+-- `address` is a keyed hash of the visitor's IP address, for the per-address limit.
+CREATE TABLE IF NOT EXISTS copper_turns (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id           TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    address           TEXT NOT NULL,
+    message           TEXT NOT NULL,
+    reply             TEXT,
+    status            TEXT NOT NULL,
+    fallback          TEXT,
+    model             TEXT,
+    provider          TEXT,
+    prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd          REAL NOT NULL DEFAULT 0,
+    seconds           REAL NOT NULL DEFAULT 0,
+    audit             TEXT,
+    created_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS copper_turns_user_time ON copper_turns (user_id, created_at);
+CREATE INDEX IF NOT EXISTS copper_turns_address_time ON copper_turns (address, created_at);
+-- Every proposal becomes an order card: proposed, then approved, declined or failed.
+CREATE TABLE IF NOT EXISTS order_cards (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    turn_id    INTEGER NOT NULL REFERENCES copper_turns(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL,
+    ticker     TEXT NOT NULL,
+    card       TEXT NOT NULL,
+    status     TEXT NOT NULL,
+    reason     TEXT,
+    order_id   INTEGER,
+    auto       INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS order_cards_user_turn ON order_cards (user_id, turn_id);
 """
 
 # Columns added after a table was first created: (table, column, definition).
-MIGRATIONS = (("users", "acknowledged_at", "TEXT"),)
+MIGRATIONS = (
+    ("users", "acknowledged_at", "TEXT"),
+    ("users", "auto_execute", "INTEGER NOT NULL DEFAULT 0"),
+)
 
 _initialised: set[str] = set()
 _init_lock = threading.Lock()

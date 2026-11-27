@@ -37,9 +37,13 @@ def test_curly_apostrophe_input(fx):
     assert ask(fx, "What’s my total portfolio value?").reply.endswith("$10,350.00.")
 
 
-def test_ai_engine_not_built_yet(fx):
-    with pytest.raises(NotImplementedError):
-        copper.handle_message(fx.user_id, "hi", conn=fx.conn, market=fx.market, engine="ai")
+def test_ai_engine_without_a_key_falls_back(fx):
+    result = copper.handle_message(
+        fx.user_id, "Buy 1 TSLA", conn=fx.conn, market=fx.market, engine="ai"
+    )
+    assert result.reply.startswith("The AI is unavailable right now; nothing was traded.")
+    assert result.fallback == "no_key"
+    assert [p.ticker for p in result.proposals] == ["TSLA"] and result.fills == []
 
 
 def test_trade_card_carries_risk_verdict(fx):

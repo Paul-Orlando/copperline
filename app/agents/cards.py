@@ -46,6 +46,7 @@ def trade_card(
     return Proposal(
         kind="trade",
         ticker=ticker,
+        name=TICKERS[ticker].name,
         side=side,
         quantity=float(qty),
         amount=None if amount_in is None else float(cents(amount_in)),
@@ -67,4 +68,4 @@ def watchlist_card(conn: sqlite3.Connection, user_id: str, action: str, ticker: 
         raise CardRefused(f"{symbol} isn't on your watchlist.")
     if action not in ("add", "remove"):
         raise CardRefused("A watchlist change is either add or remove.")
-    return Proposal(kind="watchlist", ticker=symbol, action=action)
+    return Proposal(kind="watchlist", ticker=symbol, action=action, name=TICKERS[symbol].name)

@@ -120,8 +120,14 @@ async function submit(event) {
   emit("filled", fill);
 }
 
-export function openTicket({ side: wanted, opener: from } = {}) {
+export function openTicket({ side: wanted, quantity, opener: from } = {}) {
   if (wanted) document.getElementById(wanted === "sell" ? "side-sell" : "side-buy").checked = true;
+  if (quantity !== undefined) {
+    // Pre-filled from a Copper order card (Edit): always by shares, as the card shows.
+    document.getElementById("mode-shares").checked = true;
+    $("ticket-qty").value = shares(quantity).replace(/,/g, "");
+    setMessage("");
+  }
   renderStatic();
   schedulePreview();
   if (phoneQuery.matches) {

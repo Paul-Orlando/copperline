@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import errors
 from app.api import router as api_router
+from app.copper_api import router as copper_router
 from app.market import MARKET
 from app.security import SecurityHeadersMiddleware
 from app.sessions import GuestCookieMiddleware
@@ -62,6 +63,7 @@ def health(settings: Annotated[Settings, Depends(get_settings)]) -> JSONResponse
 
 
 app.include_router(api_router)
+app.include_router(copper_router)
 
 # Mounted last so /api routes take priority.
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

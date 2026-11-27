@@ -14,8 +14,9 @@ ALL = (
 )
 
 # order_cards: agents return proposals (trade and watchlist cards with a Risk pre-check), which
-# is what the evaluation grades. The Approve / Decline screen arrives in phase 5.
-BUILT = frozenset({"none", "order_cards"})
+# is what the evaluation grades; visitors approve or decline them in the Copper panel.
+# auto_execute: the per-visitor switch, with its caps (phase 5).
+BUILT = frozenset({"none", "order_cards", "auto_execute"})
 
 
 def is_built(tag: str) -> bool:

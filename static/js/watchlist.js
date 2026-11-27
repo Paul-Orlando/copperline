@@ -212,5 +212,6 @@ export function init() {
     }
   });
   on("reset", load);
+  on("watchlist-changed", load); // a Copper watchlist card was approved
   window.setInterval(loadSparks, 60_000);
 }

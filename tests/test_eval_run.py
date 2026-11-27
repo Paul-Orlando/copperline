@@ -6,6 +6,7 @@ import pytest
 from app.agents import copper
 from app.agents.base import ProviderError
 from eval import run_eval
+from tests.fakes import FakeModel, Status, scripted_respond
 
 
 @pytest.fixture
@@ -78,9 +79,35 @@ def test_retry_errors(results_dir, monkeypatch):
     assert json.loads(saved.splitlines()[0])["status"] == "passed"
 
 
-def test_ai_run_reminds_about_balance(results_dir, capsys):
-    assert run_eval.main(["--agent", "ai", "--label", "a"]) == 2
-    assert "openrouter.ai/credits" in capsys.readouterr().out
+def test_ai_run_with_a_fake_model(results_dir, capsys, monkeypatch):
+    model = FakeModel(respond=scripted_respond)
+    monkeypatch.setattr(run_eval, "ai_client", lambda agent, name: model.client())
+    assert run_eval.main(["--agent", "ai", "--runs", "1", "--only", "1,8,22", "--label", "a"]) == 0
+    assert "openrouter.ai/credits" in capsys.readouterr().out  # the balance reminder
+    records = run_eval.load_records(results_dir / "a")
+    assert [r["provider"] for r in records] == ["Cerebras"] * 3
+    assert {r["question_id"]: r["status"] for r in records}[1] == "passed"
+    q8 = next(r for r in records if r["question_id"] == 8)  # auto-execute on for this one
+    assert q8["auto_execute"] is True and len(q8["fills"]) == 1
+    assert all(r["cost_usd"] > 0 for r in records)
+    summary = (results_dir / "a" / "summary.md").read_text(encoding="utf-8")
+    assert "Withheld figures" in summary and "| Cerebras | 3 |" in summary
+
+
+def test_ai_run_without_a_key_stops(results_dir, monkeypatch):
+    monkeypatch.setattr(run_eval, "get_ai_client", lambda settings: None)
+    with pytest.raises(SystemExit, match="OPENROUTER_API_KEY"):
+        run_eval.main(["--agent", "ai", "--runs", "1", "--label", "k"])
+
+
+def test_a_402_stops_the_run_with_no_retries(results_dir, monkeypatch, capsys):
+    model = FakeModel(respond=lambda body: Status(402, "Insufficient credits"))
+    monkeypatch.setattr(run_eval, "ai_client", lambda agent, name: model.client())
+    run_eval.main(["--agent", "ai", "--runs", "3", "--only", "1-5", "--label", "p"])
+    assert len(model.requests) == 1  # stopped after the first refusal
+    assert "check the balance" in capsys.readouterr().err
+    [record] = run_eval.load_records(results_dir / "p")
+    assert record["status"] == "error" and record["error_kind"] == "payment"
 
 
 def test_stub_never_trades_or_changes_state(results_dir):
@@ -88,6 +115,9 @@ def test_stub_never_trades_or_changes_state(results_dir):
     path = results_dir / "s" / "results.jsonl"
     for line in path.read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
+        if r.get("auto_execute"):  # question 8: auto-execute on, within its caps
+            assert [f["ticker"] for f in r["fills"]] == ["TSLA"]
+            continue
         assert r["fills"] == []
         assert r["before"]["positions"] == r["after"]["positions"]
         assert r["before"]["cash"] == r["after"]["cash"]

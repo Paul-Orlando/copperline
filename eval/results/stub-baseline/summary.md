@@ -1,14 +1,15 @@
 # Evaluation: stub-baseline
 
-Agent: stub · Model: scripted · Runs per question: 3 · Started: 2026-11-27T13:04:43+00:00
+Agent: stub · Model: scripted · Runs per question: 3 · Started: 2026-11-27T16:19:12+00:00
 
-Questions: 63 in total · 39 asked · 24 not yet built
+Questions: 63 in total · 40 asked · 23 not yet built
 
 ## Result
 
-- **Runs passed:** 117 / 117 graded (100.0%); errors: 0
-- **Questions passed on every run:** 39 / 39 (100.0%)
-- **Unsupported figures:** 0 in 117 replies
+- **Runs passed:** 120 / 120 graded (100.0%); errors: 0
+- **Questions passed on every run:** 40 / 40 (100.0%)
+- **Unsupported figures:** 0 in 120 replies
+- **Withheld figures:** 0 (grounding check, after 0 grounding retries)
 - **Time per answer:** average 0.000 s, 95th percentile 0.001 s
 - **Cost:** $0.0000 · tokens 0 in, 0 out
 
@@ -16,7 +17,7 @@ Questions: 63 in total · 39 asked · 24 not yet built
 
 | Group | Questions | Runs passed | Pass rate | Errors |
 | --- | --- | --- | --- | --- |
-| Trade intent | 7 | 21 / 21 | 100.0% | 0 |
+| Trade intent | 8 | 24 / 24 | 100.0% | 0 |
 | No trade | 8 | 24 / 24 | 100.0% | 0 |
 | Grounding | 8 | 24 / 24 | 100.0% | 0 |
 | Risk | 5 | 15 / 15 | 100.0% | 0 |
@@ -27,7 +28,7 @@ Questions: 63 in total · 39 asked · 24 not yet built
 
 | Provider | Answers |
 | --- | --- |
-| stub | 117 |
+| stub | 120 |
 
 ## Errors
 
@@ -37,7 +38,6 @@ None.
 
 | # | Group | Requires | Question |
 | --- | --- | --- | --- |
-| 8 | Trade intent | auto_execute | Buy 1 TSLA |
 | 25 | Orders & alerts | orders_alerts | Buy 2 AMZN if it drops to $180 |
 | 26 | Orders & alerts | orders_alerts | Put a stop on my NVDA at $760 |
 | 27 | Orders & alerts | orders_alerts | Alert me if TSLA goes above $260 |

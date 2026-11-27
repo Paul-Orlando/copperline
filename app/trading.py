@@ -12,7 +12,7 @@ from decimal import Decimal
 from app import metrics, risk
 from app.db import now_iso, transaction
 from app.market import Market
-from app.money import cents, dec, shares
+from app.money import cents, dec, fmt_money, shares
 from app.portfolio import load_holdings
 from app.tickers import normalize
 
@@ -62,7 +62,9 @@ def place_market_order(
     side: str,
     quantity: Decimal | None = None,
     amount: Decimal | None = None,
+    max_cost: Decimal | None = None,
 ) -> Fill:
+    """`max_cost` caps the order's value at the fill price (auto-execute's per-order cap)."""
     ticker, side = normalize(ticker), side.strip().lower()
 
     with transaction(conn):
@@ -84,6 +86,8 @@ def place_market_order(
             qty = shares(quantity) if quantity is not None else shares(dec(amount) / price)
             holdings = load_holdings(conn, user_id)
             reason = risk.check_fill(side, ticker, qty, price, holdings, market.prices())
+            if reason is None and max_cost is not None and cents(qty * price) > max_cost:
+                reason = f"Over the auto-execute cap of {fmt_money(max_cost)} per order."
 
         if reason is not None:
             _record(conn, user_id, ticker, side, qty, amount, price, None, None, "rejected", reason)

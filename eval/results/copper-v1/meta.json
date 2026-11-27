@@ -1,0 +1,19 @@
+{
+  "label": "copper-v1",
+  "agent": "ai",
+  "model": "openai/gpt-oss-120b",
+  "runs": 3,
+  "started_at": "2026-11-27T16:14:52+00:00",
+  "filters": {
+    "group": null,
+    "only": null,
+    "limit": null
+  },
+  "built_features": [
+    "auto_execute",
+    "none",
+    "order_cards"
+  ],
+  "prompt_version": "copper-v1",
+  "provider_setting": "cerebras"
+}

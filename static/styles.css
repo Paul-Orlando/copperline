@@ -276,6 +276,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 /* --- order ticket ------------------------------------------------------------------------- */
 
 .ticket { flex: none; }
+.ticket-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .ticket-symbol { color: var(--copper-strong); }
 .ticket form { display: flex; flex-direction: column; gap: 10px; }
 
@@ -302,8 +303,104 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .ticket-message.error { color: var(--down); }
 .ticket-message.ok { color: var(--up); }
 
-.copper-panel { flex: 1; }
-.copper-soon { color: var(--muted); }
+/* --- Copper panel ------------------------------------------------------------------------ */
+
+.copper-panel { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.copper-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.copper-head .panel-title { margin: 0; }
+.copper-sub { font-size: 12px; font-weight: 400; color: var(--muted); }
+.auto-help { font-size: 12px; color: var(--muted); }
+.auto-help.on { color: var(--copper-strong); }
+
+.switch {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 32px; padding: 2px 4px;
+  background: none; border: 0; border-radius: 6px; cursor: pointer; font-size: 13px;
+}
+.switch-track {
+  position: relative; width: 36px; height: 20px; flex: none;
+  border-radius: 999px; border: 1px solid var(--muted); background: var(--bg);
+}
+.switch-thumb {
+  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--muted); transition: left 0.15s;
+}
+.switch[aria-checked="true"] .switch-track { background: var(--copper); border-color: var(--copper); }
+.switch[aria-checked="true"] .switch-thumb { left: 18px; background: var(--on-copper); }
+
+.copper-log {
+  flex: 1; min-height: 80px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 2px 2px 4px;
+}
+.copper-empty { color: var(--muted); font-size: 14px; }
+.msg { margin: 0; max-width: 100%; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-you {
+  align-self: flex-end; max-width: 88%;
+  padding: 6px 10px; border-radius: 10px 10px 2px 10px;
+  background: var(--surface-2); border: 1px solid var(--border);
+}
+.msg-copper { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.msg-copper .msg-text { margin: 0; }
+.msg-copper.fallback .msg-text { border-left: 3px solid var(--copper); padding-left: 8px; }
+.msg-thinking { color: var(--muted); font-style: italic; }
+.msg-error { color: var(--down); }
+.details-link { font-size: 12px; font-weight: 500; color: var(--muted); }
+
+.order-card {
+  width: 100%;
+  border: 1px solid var(--border); border-left: 3px solid var(--copper);
+  border-radius: var(--radius); background: var(--bg);
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+}
+.order-card.status-approved { border-left-color: var(--up); }
+.order-card.status-failed { border-left-color: var(--down); }
+.order-card.status-declined { border-left-color: var(--muted); opacity: 0.85; }
+.card-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.card-kind {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  padding: 1px 6px; border-radius: 4px;
+}
+.card-kind.buy { background: var(--up); color: var(--on-up); }
+.card-kind.sell { background: var(--down); color: var(--on-down); }
+.card-kind.watch { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+.card-name { font-size: 12px; color: var(--muted); }
+.card-figures { display: flex; gap: 14px; flex-wrap: wrap; margin: 0; font-size: 13px; }
+.card-figures div { display: flex; flex-direction: column; }
+.card-figures dt { font-size: 11px; color: var(--muted); }
+.card-figures dd { margin: 0; }
+.card-risk { font-size: 12px; }
+.card-risk.ok { color: var(--up); }
+.card-risk.bad { color: var(--down); }
+.card-status { font-size: 12px; color: var(--muted); }
+.status-approved .card-status { color: var(--up); }
+.status-failed .card-status { color: var(--down); }
+.card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.card-actions .btn { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+
+.suggestions { display: flex; gap: 6px; overflow-x: auto; flex: none; padding-bottom: 2px; }
+.suggestions .chip { flex: none; }
+.chip {
+  min-height: 30px; padding: 3px 10px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-2); cursor: pointer; font-size: 12px;
+}
+.chip:hover { border-color: var(--copper); }
+.copper-form { display: flex; gap: 8px; }
+.copper-form input { flex: 1; min-width: 0; }
+.copper-note { font-size: 11px; }
+
+.details-dialog { max-width: min(560px, calc(100vw - 32px)); }
+.details-body { max-height: 65vh; overflow-y: auto; margin-bottom: 12px; font-size: 14px; }
+.details-body h3 { font-size: 14px; margin: 12px 0 4px; color: var(--copper-strong); }
+.details-body ul { margin: 0; padding-left: 18px; }
+.details-q { color: var(--muted); }
+.details-raw { margin-top: 12px; }
+.details-raw summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.details-raw pre {
+  max-height: 240px; overflow: auto; font-size: 11px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px;
+}
 
 /* --- dialogs ------------------------------------------------------------------------------ */
 
@@ -321,6 +418,19 @@ dialog p, dialog ul { margin: 0 0 12px; }
 dialog ul { padding-left: 20px; }
 dialog li { margin-bottom: 6px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* --- wide screens: a compact ticket leaves room for the Copper conversation ------------- */
+
+@media (min-width: 1101px) {
+  .ticket form { gap: 8px; }
+  .ticket .panel-title { margin-bottom: 4px; }
+  .ticket .seg { min-height: 32px; }
+  .ticket input[type="text"], .ticket input:not([type]) { min-height: 34px; }
+  .ticket-figures { gap: 4px 12px; }
+  .ticket-message { min-height: 0; }
+  .ticket-message:empty { display: none; }
+  .copper-panel { gap: 6px; }
+}
 
 /* --- medium screens: chart and watchlist side by side, ticket below ---------------------- */
 
@@ -361,6 +471,7 @@ dialog li { margin-bottom: 6px; }
   body[data-view="copper"] #copper { display: flex; flex-direction: column; }
 
   .watchlist { overflow: visible; }
+  .copper-log { min-height: 45vh; max-height: calc(100vh - 360px); }
   .chart { min-height: 300px; flex: none; height: 300px; }
   .trade-buttons { gap: 8px; width: 100%; }
   .trade-buttons .btn { flex: 1; }

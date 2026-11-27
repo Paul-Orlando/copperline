@@ -3,14 +3,17 @@
   "agent": "stub",
   "model": "scripted",
   "runs": 3,
-  "started_at": "2026-11-27T13:04:43+00:00",
+  "started_at": "2026-11-27T16:19:12+00:00",
   "filters": {
     "group": null,
     "only": null,
     "limit": null
   },
   "built_features": [
+    "auto_execute",
     "none",
     "order_cards"
-  ]
+  ],
+  "prompt_version": "copper-v1",
+  "provider_setting": "stub"
 }

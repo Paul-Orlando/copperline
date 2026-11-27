@@ -1,10 +1,12 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.copper_api import copper_client
 from app.main import app
 from app.market import Market, get_market
 from app.settings import Settings, get_settings
 from eval.fixture import EVAL_PRICES
+from tests.fakes import FakeModel, ai_settings, scripted_respond
 
 
 @pytest.fixture
@@ -68,3 +70,11 @@ def eval_client(client, market) -> TestClient:
         assert buy(client, ticker, shares=qty).status_code == 200
     market.freeze(EVAL_PRICES)
     return client
+
+
+@pytest.fixture
+def copper_model(make_client) -> FakeModel:
+    """A fake model behind Copper's API (installed after make_client sets the overrides)."""
+    model = FakeModel(respond=scripted_respond)
+    app.dependency_overrides[copper_client] = lambda: model.client(ai_settings())
+    return model

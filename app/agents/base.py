@@ -40,6 +40,11 @@ class Proposal:
     estimated_total: float | None = None
     risk_ok: bool | None = None
     risk_reason: str | None = None
+    name: str | None = None  # the company name, for the card
+    status: str = "proposed"  # "proposed", "approved", "declined" or "failed"
+    auto_executed: bool | None = None  # filled by auto-execute, within its caps
+    fill: dict | None = None
+    note: str | None = None  # why auto-execute left it for approval, or why it failed
 
     def as_dict(self) -> dict:
         return {k: v for k, v in asdict(self).items() if v is not None}
@@ -78,6 +83,14 @@ class AgentResult:
     actions: list[SupportAction] = field(default_factory=list)
     context: dict = field(default_factory=dict)  # everything the model was given
     calls: list[CallRecord] = field(default_factory=list)
+    # The audit: each check and its result, what the model proposed, proposals the server
+    # refused, figures withheld by the grounding check, and why the fallback ran (if it did).
+    checks: list[dict] = field(default_factory=list)
+    model_proposals: list[dict] = field(default_factory=list)
+    refused: list[dict] = field(default_factory=list)
+    withheld: list[str] = field(default_factory=list)
+    fallback: str | None = None
+    auto_execute: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -87,6 +100,12 @@ class AgentResult:
             "actions": [a.as_dict() for a in self.actions],
             "context": self.context,
             "calls": [c.as_dict() for c in self.calls],
+            "checks": list(self.checks),
+            "model_proposals": list(self.model_proposals),
+            "refused": list(self.refused),
+            "withheld": list(self.withheld),
+            "fallback": self.fallback,
+            "auto_execute": self.auto_execute,
         }
 
 

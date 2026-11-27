@@ -3,8 +3,8 @@
     uv run python -m scripts.screenshots
 
 Runs the app on a local port with a throwaway database and a seeded (simulated) market, buys a
-few positions as a guest visitor, then captures each screen. Copper uses the scripted assistant
-(no API key is passed), so nothing calls the real AI.
+few positions as a guest visitor, then captures each screen. Copper talks to the tests' scripted
+fake model (tests/fakes.py), so nothing calls the real AI and the replies are the same every time.
 """
 
 import socket
@@ -16,9 +16,11 @@ from pathlib import Path
 import uvicorn
 from playwright.sync_api import Page, expect, sync_playwright
 
+from app.copper_api import copper_client
 from app.main import app
 from app.market import Market, get_market
 from app.settings import Settings, get_settings
+from tests.fakes import FakeModel, ai_settings, scripted_respond
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
 DESKTOP = {"width": 1440, "height": 900}
@@ -40,6 +42,8 @@ def serve(db_path: str) -> tuple[uvicorn.Server, threading.Thread, str]:
     market.freeze()  # still prices, so every screenshot shows the same figures
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_market] = lambda: market
+    fake = FakeModel(respond=scripted_respond).client(ai_settings())
+    app.dependency_overrides[copper_client] = lambda: fake
     port = _free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", lifespan="off")
     server = uvicorn.Server(config)
@@ -66,8 +70,6 @@ def buy_positions(page: Page) -> None:
 
 def ask_copper(page: Page, message: str) -> None:
     box = page.get_by_role("textbox", name="Message Copper")
-    if not box.count():
-        return
     box.fill(message)
     box.press("Enter")
     expect(page.locator("#copper-log .msg-copper").last).to_be_visible()
@@ -84,6 +86,7 @@ def main() -> None:
                 page = desktop.new_page()
                 open_page(page)
                 buy_positions(page)
+                ask_copper(page, "How am I doing?")
                 ask_copper(page, "Buy $500 of MSFT")
                 page.locator('#watchlist .watch-row[data-ticker="NVDA"] .watch-select').click()
                 page.wait_for_timeout(500)

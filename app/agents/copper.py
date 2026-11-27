@@ -1,24 +1,40 @@
 """Copper, the trading assistant.
 
-`handle_message` returns the reply, order-card proposals, any auto-execute fills and the context
-the model was given. Until phase 5 it runs `ScriptedCopper`: free pattern rules over the same
-context and card checks the AI will use. The scripted assistant stays as the offline fallback.
+`handle_message` returns the reply, order cards, any auto-execute fills, the context the model
+was given and the audit (calls, checks, refused proposals, withheld figures). The AI version
+makes one AI call per turn (plus at most one grounding retry). `ScriptedCopper` is the free
+rule-based assistant: the evaluation's stub and the fallback when the AI is unavailable.
 """
 
+import json
 import re
 import sqlite3
 import time
 from collections.abc import Iterable, Mapping
+from decimal import Decimal
 
+from app.agents import grounding
 from app.agents.base import AgentResult, CallRecord, Proposal, Turn, as_turns
 from app.agents.cards import CardRefused, trade_card, watchlist_card
-from app.agents.context import copper_context
+from app.agents.context import AUTO_MAX_ORDER, AUTO_MAX_PER_MESSAGE, copper_context
+from app.agents.copper_prompt import (
+    GROUNDING_FEEDBACK,
+    REPLY_SCHEMA,
+    SIZE_BY,
+    system_message,
+)
 from app.agents.text import clean, find_tickers, has
+from app.ai.client import AIClient, AIError, MalformedReply
 from app.market import Market
-from app.money import fmt_money, fmt_shares
-from app.tickers import unknown_ticker_message
+from app.money import dec, fmt_money, fmt_shares, shares
+from app.tickers import normalize, unknown_ticker_message
+from app.trading import OrderRejected, place_market_order
 
 ENGINES = ("stub", "ai")
+UNAVAILABLE = "The AI is unavailable right now; nothing was traded."
+HISTORY_TURNS = 6  # earlier messages sent with each call
+MAX_PROPOSALS = 6
+MAX_REPLY_CHARS = 3000
 
 
 def handle_message(
@@ -29,12 +45,287 @@ def handle_message(
     conn: sqlite3.Connection,
     market: Market,
     engine: str = "stub",
+    auto_execute: bool = False,
+    client: AIClient | None = None,
+    fallback: bool = True,
 ) -> AgentResult:
+    """Answer one message. With engine "ai", a failed AI call falls back to the scripted
+    assistant (cards only, never auto-executed) unless `fallback` is False, when it raises
+    AIError (the evaluation counts those as errors)."""
     if engine == "stub":
-        return ScriptedCopper(conn, market).handle_message(user_id, message, history)
-    if engine == "ai":
-        raise NotImplementedError("The AI version of Copper arrives in phase 5.")
-    raise ValueError(f"Unknown engine: {engine}")
+        result = ScriptedCopper(conn, market).handle_message(user_id, message, history)
+        result.auto_execute = auto_execute
+        if auto_execute:
+            _auto_execute(conn, market, user_id, result)
+        return result
+    if engine != "ai":
+        raise ValueError(f"Unknown engine: {engine}")
+    try:
+        if client is None:
+            raise AIError("no_key")
+        return AICopper(conn, market, client).handle_message(
+            user_id, message, history, auto_execute
+        )
+    except AIError as exc:
+        if not fallback:
+            raise
+        return _fallback(conn, market, user_id, message, history, exc, auto_execute)
+
+
+def _fallback(conn, market, user_id, message, history, exc: AIError, auto_execute) -> AgentResult:
+    result = ScriptedCopper(conn, market).handle_message(user_id, message, history)
+    result.reply = f"{UNAVAILABLE} {result.reply}"
+    result.calls = [*exc.calls, *result.calls]
+    result.fallback = exc.kind
+    result.auto_execute = auto_execute
+    result.checks.append(
+        {
+            "name": "ai_call",
+            "passed": False,
+            "detail": f"The AI call failed ({exc}); the scripted assistant answered. "
+            "Auto-execute doesn't run on scripted answers.",
+        }
+    )
+    return result
+
+
+# --- the AI version --------------------------------------------------------------------------
+
+
+def validate_reply(data: dict) -> dict:
+    """Check the model's JSON has the reply schema's shape; MalformedReply if not."""
+    reply = data.get("reply")
+    proposals = data.get("proposals")
+    if not isinstance(reply, str) or not reply.strip():
+        raise MalformedReply("no reply text")
+    if not isinstance(proposals, list) or not all(isinstance(p, dict) for p in proposals):
+        raise MalformedReply("proposals isn't a list of objects")
+    for p in proposals:
+        if p.get("kind") not in ("trade", "watchlist") or not isinstance(p.get("ticker"), str):
+            raise MalformedReply("a proposal has no kind or ticker")
+        if p.get("size_by", "none") not in SIZE_BY:
+            raise MalformedReply("a proposal has an unknown size_by")
+        size = p.get("size", 0)
+        if isinstance(size, bool) or not isinstance(size, int | float):
+            raise MalformedReply("a proposal's size isn't a number")
+    return {"reply": reply.strip()[:MAX_REPLY_CHARS], "proposals": proposals[:MAX_PROPOSALS]}
+
+
+class AICopper:
+    def __init__(self, conn: sqlite3.Connection, market: Market, client: AIClient):
+        self.conn = conn
+        self.market = market
+        self.client = client
+
+    def handle_message(
+        self, user_id: str, message: str, history=None, auto_execute: bool = False
+    ) -> AgentResult:
+        message = clean(message)
+        context = copper_context(
+            self.conn, self.market, user_id, auto_execute=auto_execute, message=message
+        )
+        messages = [system_message(context)]
+        for turn in as_turns(history)[-2 * HISTORY_TURNS :]:
+            if turn.role in ("user", "assistant") and turn.content:
+                messages.append({"role": turn.role, "content": turn.content[:MAX_REPLY_CHARS]})
+        messages.append({"role": "user", "content": message})
+
+        result = AgentResult(reply="", context=context, auto_execute=auto_execute)
+        first = self.client.complete_json(messages, REPLY_SCHEMA, "copper_reply", validate_reply)
+        result.calls += first.calls
+        result.checks.append(_json_check(first.calls))
+        data = first.data
+        cards, refused = self._cards(user_id, data["proposals"], context)
+        bad = grounding.unsupported(data["reply"], self._given(context, cards))
+
+        if bad:
+            texts = [f.text for f in bad]
+            feedback = GROUNDING_FEEDBACK.format(bad=", ".join(texts))
+            retry_messages = [
+                *messages,
+                {"role": "assistant", "content": json.dumps(data, ensure_ascii=False)},
+                {"role": "user", "content": feedback},
+            ]
+            try:
+                second = self.client.complete_json(
+                    retry_messages, REPLY_SCHEMA, "copper_reply", validate_reply
+                )
+            except AIError as exc:
+                result.calls += exc.calls
+                second = None
+                retry_note = f"the retry call failed ({exc.kind}), so the first answer was kept"
+            else:
+                result.calls += second.calls
+                data = second.data
+                cards, refused = self._cards(user_id, data["proposals"], context)
+                retry_note = "Copper was asked once more"
+            bad_after = grounding.unsupported(data["reply"], self._given(context, cards))
+            result.withheld = [f.text for f in bad_after]
+            detail = f"Not in the data: {', '.join(texts)}; {retry_note}. "
+            if bad_after:
+                detail += f"Still not in the data, so withheld: {', '.join(result.withheld)}."
+            else:
+                detail += "The second answer's figures all matched."
+            result.checks.append(
+                {"name": "grounding", "passed": not bad_after, "retried": True, "detail": detail}
+            )
+            reply = grounding.withhold(data["reply"], bad_after)
+        else:
+            result.checks.append(
+                {
+                    "name": "grounding",
+                    "passed": True,
+                    "retried": False,
+                    "detail": "Every figure in the reply matched the data Copper was given.",
+                }
+            )
+            reply = data["reply"]
+
+        result.model_proposals = list(data["proposals"])
+        result.proposals = cards
+        result.refused = refused
+        notes = [_risk_note(c) for c in cards if c.kind == "trade" and not c.risk_ok]
+        notes += [f"I couldn't set up {r['what']}: {r['reason']}" for r in refused]
+        if auto_execute:
+            notes += _auto_execute(self.conn, self.market, user_id, result)
+        result.reply = " ".join([reply, *[n for n in notes if n]]).strip()
+        result.checks.append(_risk_check(cards, refused))
+        return result
+
+    def _given(self, context: dict, cards: list[Proposal]) -> dict:
+        return {"context": context, "cards": [c.as_dict() for c in cards]}
+
+    def _cards(self, user_id: str, raw: list[dict], context: dict):
+        """Turn the model's proposals into order cards. The server works out every quantity."""
+        positions = {p["ticker"]: p for p in context["portfolio"]["positions"]}
+        cards: list[Proposal] = []
+        refused: list[dict] = []
+        seen: set[tuple] = set()
+        for p in raw:
+            ticker = normalize(str(p.get("ticker", "")))[:12]
+            try:
+                if p["kind"] == "watchlist":
+                    action = p.get("watchlist_action")
+                    what = f"that watchlist change for {ticker}"
+                    card = watchlist_card(self.conn, user_id, str(action), ticker)
+                else:
+                    side = p.get("side")
+                    what = f"a card to {side} {ticker}" if side in ("buy", "sell") else "a card"
+                    card = self._trade(user_id, ticker, side, p, positions)
+            except CardRefused as exc:
+                refused.append({"proposal": p, "what": what, "reason": exc.reason})
+                continue
+            key = (card.kind, card.ticker, card.side, card.quantity, card.action)
+            if key not in seen:
+                seen.add(key)
+                cards.append(card)
+        return cards, refused
+
+    def _trade(self, user_id, ticker, side, p, positions) -> Proposal:
+        if side not in ("buy", "sell"):
+            raise CardRefused("Choose buy or sell.")
+        size_by, size = p.get("size_by"), dec(p.get("size", 0))
+        if size_by == "shares":
+            return trade_card(self.conn, self.market, user_id, ticker, side, quantity=size)
+        if size_by == "dollars":
+            return trade_card(self.conn, self.market, user_id, ticker, side, amount=size)
+        if size_by == "fraction_of_position":
+            held = positions.get(ticker)
+            if not held:
+                raise CardRefused(f"You don't hold any {ticker}.")
+            if not Decimal("0") < size <= Decimal("1"):
+                raise CardRefused("A part of a position is between none and all of it.")
+            quantity = dec(held["quantity"]) * size
+            return trade_card(self.conn, self.market, user_id, ticker, side, quantity=quantity)
+        raise CardRefused("Say how many shares, or how many dollars' worth.")
+
+
+def _json_check(calls: list[CallRecord]) -> dict:
+    retried = any(c.error and c.error.startswith("malformed") for c in calls)
+    return {
+        "name": "reply_format",
+        "passed": True,
+        "retried": retried,
+        "detail": "The reply was malformed JSON, so it was asked for once more."
+        if retried
+        else "The reply was valid JSON on the first try.",
+    }
+
+
+def _risk_note(card: Proposal) -> str:
+    return (
+        f"Risk check on the card to {card.side} {fmt_shares(card.quantity)} {card.ticker}: "
+        f"{card.risk_reason}"
+    )
+
+
+def _risk_check(cards: list[Proposal], refused: list[dict]) -> dict:
+    trades = [c for c in cards if c.kind == "trade"]
+    rejected = [c for c in trades if not c.risk_ok]
+    parts = [f"{len(trades)} trade card(s) checked by Risk, {len(rejected)} would be rejected"]
+    if refused:
+        parts.append(f"{len(refused)} proposal(s) refused (unknown ticker, bad size or no change)")
+    return {"name": "risk", "passed": True, "detail": "; ".join(parts) + "."}
+
+
+def _auto_execute(conn, market, user_id: str, result: AgentResult) -> list[str]:
+    """Fill trade cards within the caps after Risk; the rest stay as cards for approval."""
+    notes: list[str] = []
+    done = 0
+    for card in result.proposals:
+        if card.kind != "trade" or not card.risk_ok:
+            continue
+        if dec(card.estimated_total) > AUTO_MAX_ORDER:
+            card.note = (
+                f"Over the auto-execute cap of {fmt_money(AUTO_MAX_ORDER)} per order, so it "
+                "waits for your approval."
+            )
+            notes.append(
+                f"The card to {card.side} {card.ticker} is {card.note[0].lower()}{card.note[1:]}"
+            )
+            continue
+        if done >= AUTO_MAX_PER_MESSAGE:
+            card.note = (
+                f"Auto-execute runs at most {AUTO_MAX_PER_MESSAGE} orders per message, so this "
+                "one waits for your approval."
+            )
+            notes.append(card.note)
+            continue
+        try:
+            fill = place_market_order(
+                conn,
+                market,
+                user_id,
+                card.ticker,
+                card.side,
+                quantity=shares(card.quantity),
+                max_cost=AUTO_MAX_ORDER,
+            )
+        except OrderRejected as exc:
+            card.status = "failed"
+            card.note = exc.reason
+            notes.append(f"Auto-execute couldn't {card.side} {card.ticker}: {exc.reason}")
+            continue
+        done += 1
+        card.status = "approved"
+        card.auto_executed = True
+        card.fill = fill.as_dict()
+        result.fills.append(card.fill)
+        verb = "bought" if fill.side == "buy" else "sold"
+        notes.append(
+            f"Auto-execute {verb} {fmt_shares(fill.quantity)} {fill.ticker} at "
+            f"{fmt_money(fill.price)} ({fmt_money(fill.cost)} in total)."
+        )
+    if result.proposals:
+        result.checks.append(
+            {
+                "name": "auto_execute",
+                "passed": True,
+                "detail": f"Auto-execute was on: {done} order(s) filled within the caps "
+                f"({fmt_money(AUTO_MAX_ORDER)} per order, {AUTO_MAX_PER_MESSAGE} per message).",
+            }
+        )
+    return notes
 
 
 def _money(value: float, signed: bool = False) -> str:

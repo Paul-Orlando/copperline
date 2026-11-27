@@ -2,6 +2,7 @@
 
 import { getJSON } from "./js/api.js";
 import * as chart from "./js/chart.js";
+import * as copper from "./js/copper.js";
 import * as dialogs from "./js/dialogs.js";
 import * as portfolio from "./js/portfolio.js";
 import { emit, on, phoneQuery, state } from "./js/state.js";
@@ -56,6 +57,7 @@ async function boot() {
   chart.init();
   portfolio.init();
   ticket.init();
+  copper.init();
   on("select", select);
 
   // The first request creates this visitor's guest portfolio; the rest wait for its cookie.
@@ -64,7 +66,12 @@ async function boot() {
 
   const prices = await getJSON("/api/prices");
   if (prices.ok) applyPrices(prices.data);
-  await Promise.all([watchlist.load(), portfolio.loadPortfolio(), portfolio.loadHistory()]);
+  await Promise.all([
+    watchlist.load(),
+    portfolio.loadPortfolio(),
+    portfolio.loadHistory(),
+    copper.load(),
+  ]);
   select({ ticker: state.watchlist[0] || "AAPL" });
   connectStream();
 }

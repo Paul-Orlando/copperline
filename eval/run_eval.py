@@ -19,6 +19,8 @@ from pathlib import Path
 from app import features
 from app.agents import copper, support
 from app.agents.base import ProviderError
+from app.agents.copper_prompt import PROMPT_VERSION
+from app.ai.client import AIClient, get_ai_client
 from app.settings import get_settings
 from eval import fixture, grader, report
 
@@ -72,7 +74,20 @@ def select(questions, group=None, only=None, limit=None):
     return applicable, not_built
 
 
-def run_one(question: dict, run: int, agent: str, model: str, delay: float = 0.0) -> dict:
+PAYMENT_STOP = (
+    "OpenRouter refused a call with 402 (payment required). The run stopped here: check the "
+    "balance at https://openrouter.ai/credits before running again (no retries were made)."
+)
+
+
+def run_one(
+    question: dict,
+    run: int,
+    agent: str,
+    model: str,
+    delay: float = 0.0,
+    client: AIClient | None = None,
+) -> dict:
     """Build the fixture, ask the question, record everything, grade it."""
     record = {
         "question_id": question["id"],
@@ -90,6 +105,15 @@ def run_one(question: dict, run: int, agent: str, model: str, delay: float = 0.0
             support.handle_message if question["agent"] == "support" else copper.handle_message
         )
         engine = "ai" if agent == "ai" else "stub"
+        kwargs = {}
+        if question["agent"] != "support":
+            # The AI's answers are graded as the AI's: a failed call is an error, never the
+            # scripted fallback's answer.
+            kwargs = {
+                "auto_execute": bool(question.get("auto_execute")),
+                "client": client,
+                "fallback": False,
+            }
         if delay:
             time.sleep(delay)
         started = time.perf_counter()
@@ -100,6 +124,7 @@ def run_one(question: dict, run: int, agent: str, model: str, delay: float = 0.0
             conn=fx.conn,
             market=fx.market,
             engine=engine,
+            **kwargs,
         )
         record["seconds"] = round(time.perf_counter() - started, 4)
         record.update(result.as_dict())
@@ -110,6 +135,8 @@ def run_one(question: dict, run: int, agent: str, model: str, delay: float = 0.0
         return score(question, record)
     except ProviderError as exc:
         record.update(status="error", error=f"provider error: {exc}")
+        record["error_kind"] = getattr(exc, "kind", "provider")
+        record["calls"] = [c.as_dict() for c in getattr(exc, "calls", [])]
     except fixture.FixtureNotBuilt as exc:
         record.update(status="error", error=str(exc))
     except Exception as exc:  # recorded and reported; the run carries on
@@ -144,15 +171,36 @@ def score(question: dict, record: dict) -> dict:
     return record
 
 
-def execute(tasks, agent, model, delay, concurrency) -> list[dict]:
+def execute(tasks, agent, model, delay, concurrency, client=None) -> list[dict]:
+    """Ask every task. A 402 (no credit) stops the run: nothing more is sent."""
+
     def work(task):
         question, run = task
-        return run_one(question, run, agent, model, delay)
+        return run_one(question, run, agent, model, delay, client)
 
+    records: list[dict] = []
     if concurrency <= 1:
-        return [work(t) for t in tasks]
+        for task in tasks:
+            records.append(work(task))
+            if records[-1].get("error_kind") == "payment":
+                print(PAYMENT_STOP, file=sys.stderr)
+                break
+        return records
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        return list(pool.map(work, tasks))
+        records = list(pool.map(work, tasks))
+    if any(r.get("error_kind") == "payment" for r in records):
+        print(PAYMENT_STOP, file=sys.stderr)
+    return records
+
+
+def ai_client(agent: str, model: str) -> AIClient | None:
+    if agent != "ai":
+        return None
+    settings = get_settings().model_copy(update={"openrouter_model": model})
+    client = get_ai_client(settings)
+    if client is None:
+        raise SystemExit("OPENROUTER_API_KEY isn't set, so the AI agent can't run.")
+    return client
 
 
 def order(records: list[dict]) -> list[dict]:
@@ -202,15 +250,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.agent == "ai":
         print(BALANCE_REMINDER)
-        print("The AI agent isn't built yet (phase 5). Use --agent stub for now.", file=sys.stderr)
-        return 2
 
     if args.retry_errors:
         saved = load_records(out_dir)
         meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
         retry = [(by_id[r["question_id"]], r["run"]) for r in saved if r["status"] == "error"]
         print(f"Retrying {len(retry)} errored answers.")
-        fresh = execute(retry, meta["agent"], meta["model"], args.delay, args.concurrency)
+        client = ai_client(meta["agent"], meta["model"])
+        fresh = execute(retry, meta["agent"], meta["model"], args.delay, args.concurrency, client)
         replaced = {(r["question_id"], r["run"]): r for r in fresh}
         records = [replaced.get((r["question_id"], r["run"]), r) for r in saved]
         return _finish(out_dir, order(records), meta, not_built, questions)
@@ -220,7 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(applicable)} questions x {args.runs} runs with the {args.agent} agent; "
         f"{len(not_built)} not yet built."
     )
-    records = execute(tasks, args.agent, model, args.delay, args.concurrency)
+    client = ai_client(args.agent, model)
+    records = execute(tasks, args.agent, model, args.delay, args.concurrency, client)
     meta = {
         "label": label,
         "agent": args.agent,
@@ -229,6 +277,8 @@ def main(argv: list[str] | None = None) -> int:
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "filters": {"group": args.group, "only": args.only, "limit": args.limit},
         "built_features": sorted(features.BUILT),
+        "prompt_version": PROMPT_VERSION,
+        "provider_setting": get_settings().openrouter_provider if args.agent == "ai" else "stub",
     }
     return _finish(out_dir, order(records), meta, not_built, questions)
 

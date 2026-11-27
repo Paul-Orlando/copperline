@@ -43,9 +43,10 @@ def test_page_loads_with_notice_and_first_visit_card(visitor):
     expect(page.locator("#positions-empty")).to_have_text(
         "No positions yet. Pick a ticker and use the order ticket."
     )
-    expect(
-        page.get_by_text("Copper, the AI assistant, arrives in the next update.")
-    ).to_be_visible()
+    expect(page.get_by_role("heading", name="Copper AI assistant")).to_be_visible()
+    expect(page.get_by_role("switch", name="Auto-execute")).to_have_attribute(
+        "aria-checked", "false"
+    )
     for selector in ("#ticket-submit", "#copper", "#tab-history", "#reset-open"):
         box = page.locator(selector).bounding_box()
         assert box and box["y"] + box["height"] <= 900, selector

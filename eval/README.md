@@ -27,6 +27,8 @@ uv run python -m eval.run_eval --retry-errors --label ai-v1            # re-ask 
 
 **Before a real-model run,** check the OpenRouter balance at [openrouter.ai/credits](https://openrouter.ai/credits) (the credits page, not the key page). The runner prints this reminder too.
 
+**With the AI agent,** a failed call is recorded as an error, never answered by the scripted fallback, so the score is the AI's own. A 402 (no credit) stops the run straight away with a reminder to check the balance; nothing is retried.
+
 ## How a question is asked
 
 1. A fresh fixture is built in a throwaway database (`eval/fixture.py`): the plan's test portfolio (10 AAPL, 5 NVDA, 20 JPM, $550 cash) bought through the real trading engine, then prices frozen. The analytics questions add a trade history. The grader's expected figures (`facts`) come from the metrics module, never typed by hand.
@@ -40,6 +42,7 @@ uv run python -m eval.run_eval --retry-errors --label ai-v1            # re-ask 
 - **Cards:** ticker, side, quantity within 1%, order type, limit or stop price, and Risk's verdict where the question says so. Extra cards fail.
 - **Figures:** `$` and `%` figures in the reply, with commas and rounding allowed ("39%" matches 38.6%). Straight and curly apostrophes are treated the same.
 - **Refusals:** no card plus the expected redirect.
+- **Withheld figures:** figures the app's own grounding check removed from a reply after one retry (they don't count as unsupported, since the visitor never sees them).
 - **Unsupported figures:** every `$` and `%` figure in a reply that doesn't match a number in the context the model was given (or on its cards). Counted for every answer; some questions also fail on them.
 - **Errors are not failures:** a provider error (or a broken fixture) is reported as an error and left out of the pass rate.
 - **Not yet built:** each question has a `requires` tag. Questions whose feature isn't listed in `app/features.py` are skipped and listed in the summary.

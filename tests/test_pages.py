@@ -31,7 +31,16 @@ def test_trade_screen_regions_and_labels(client):
         'aria-label="Sections"',
     ):
         assert region in html
-    assert "Copper, the AI assistant, arrives in the next update." in html
+    # The Copper panel: conversation log, labelled input, auto-execute switch, details dialog.
+    for part in (
+        'role="log" aria-label="Conversation with Copper"',
+        '<label for="copper-input" class="visually-hidden">Message Copper</label>',
+        'role="switch" aria-checked="false"',
+        "Auto-execute is off: every trade waits for your approval.",
+        'aria-labelledby="details-heading"',
+        "Why did Copper do that?",
+    ):
+        assert part in html, part
     assert "No positions yet. Pick a ticker and use the order ticket." in html
     assert "Before you start" in html
     assert 'aria-live="polite"' in html and 'role="alert"' in html

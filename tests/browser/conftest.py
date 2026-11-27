@@ -12,10 +12,12 @@ import pytest
 import uvicorn
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
+from app.copper_api import copper_client
 from app.main import app
 from app.market import Market, get_market
 from app.settings import Settings, get_settings
 from eval.fixture import EVAL_PRICES
+from tests.fakes import FakeModel, ai_settings, scripted_respond
 
 DESKTOP = {"width": 1440, "height": 900}
 PHONE = {"width": 390, "height": 844}
@@ -37,9 +39,15 @@ def market() -> Market:
 @pytest.fixture(scope="session")
 def base_url(tmp_path_factory, market) -> str:
     db = tmp_path_factory.mktemp("browser") / "browser.db"
-    settings = Settings(_env_file=None, db_path=str(db), session_secret="browser-tests")
+    settings = Settings(
+        _env_file=None, db_path=str(db), session_secret="browser-tests", openrouter_api_key=""
+    )
+    # Copper talks to a fake model: browser tests never call the real AI.
+    model = FakeModel(respond=scripted_respond)
+    client = model.client(ai_settings())
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_market] = lambda: market
+    app.dependency_overrides[copper_client] = lambda: client
     port = _free_port()
     config = uvicorn.Config(
         app,

@@ -131,6 +131,7 @@
         </div>
         <h2 id="ticket-heading" class="panel-title" tabindex="-1">Order ticket <span id="ticket-symbol" class="ticket-symbol"></span></h2>
         <form id="ticket-form" novalidate>
+          <div class="ticket-choices">
           <fieldset class="segmented">
             <legend class="small-label">Side</legend>
             <input type="radio" name="side" id="side-buy" value="buy" checked>
@@ -145,6 +146,7 @@
             <input type="radio" name="mode" id="mode-dollars" value="dollars">
             <label for="mode-dollars" class="seg">Dollars</label>
           </fieldset>
+          </div>
           <label for="ticket-qty" id="ticket-qty-label" class="small-label">Shares</label>
           <input id="ticket-qty" name="quantity" type="text" inputmode="decimal" autocomplete="off"
                  placeholder="0" aria-describedby="ticket-message">
@@ -161,8 +163,34 @@
       </section>
 
       <section id="copper" class="panel copper-panel" aria-labelledby="copper-heading">
-        <h2 id="copper-heading" class="panel-title">Copper</h2>
-        <p class="copper-soon">Copper, the AI assistant, arrives in the next update.</p>
+        <div class="copper-head">
+          <h2 id="copper-heading" class="panel-title">Copper <span class="copper-sub">AI assistant</span></h2>
+          <button type="button" id="auto-execute" class="switch" role="switch" aria-checked="false"
+                  aria-describedby="auto-execute-help">
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+            <span class="switch-label">Auto-execute</span>
+          </button>
+        </div>
+        <p id="auto-execute-help" class="auto-help">Auto-execute is off: every trade waits for your approval.</p>
+        <div id="copper-log" class="copper-log" role="log" aria-label="Conversation with Copper"
+             aria-live="off" tabindex="0">
+          <p id="copper-empty" class="copper-empty">
+            Ask about your portfolio or ask for a trade. Copper sets up order cards; nothing
+            changes until you approve one.
+          </p>
+        </div>
+        <div class="suggestions" role="group" aria-label="Suggested messages">
+          <button type="button" class="chip" data-prompt="How am I doing?">How am I doing?</button>
+          <button type="button" class="chip" data-prompt="Buy $500 of NVDA">Buy $500 of NVDA</button>
+          <button type="button" class="chip" data-prompt="What's my biggest risk?">What's my biggest risk?</button>
+        </div>
+        <form id="copper-form" class="copper-form" autocomplete="off">
+          <label for="copper-input" class="visually-hidden">Message Copper</label>
+          <input id="copper-input" name="message" maxlength="1000"
+                 placeholder="Ask Copper" aria-describedby="copper-note">
+          <button type="submit" id="copper-send" class="btn btn-primary">Send</button>
+        </form>
+        <p id="copper-note" class="small muted copper-note">Copper is an AI and can make mistakes. Simulated prices; not investment advice.</p>
       </section>
     </div>
   </main>
@@ -190,6 +218,14 @@
       </ul>
     </div>
     <button type="button" id="welcome-ok" class="btn btn-primary btn-block">I understand</button>
+  </dialog>
+
+  <dialog id="details-dialog" class="details-dialog" aria-labelledby="details-heading">
+    <h2 id="details-heading">Why did Copper do that?</h2>
+    <div id="details-body" class="details-body"></div>
+    <div class="dialog-actions">
+      <button type="button" id="details-close" class="btn">Close</button>
+    </div>
   </dialog>
 
   <dialog id="reset-dialog" aria-labelledby="reset-heading" aria-describedby="reset-body">

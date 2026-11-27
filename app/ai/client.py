@@ -1,0 +1,209 @@
+"""The AI client: every AI call in Copperline goes through `AIClient.complete_json`.
+
+Harness rules (CLAUDE.md, "The AI call"), each tested in tests/test_ai_client.py:
+
+- OpenRouter through the OpenAI SDK; model and provider from settings: Cerebras only, fallbacks
+  off, require parameters on; low reasoning effort.
+- The caller passes exactly one system message (rules plus live data) and the conversation.
+- Reply cap of 1,500 tokens and a 30-second timeout. The SDK's own retries are off; the only
+  retry is one more call when the reply isn't the JSON asked for.
+- App labels on every request (HTTP-Referer: the site address, X-Title: Copperline).
+- Model, serving provider, tokens, cost and time are logged for every call.
+- A refused or failed call (402, 429, timeout, any provider error) is never retried: it raises
+  `AIError` with a `kind`, and the caller shows the fallback.
+"""
+
+import json
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import httpx
+import openai
+
+from app.agents.base import CallRecord, ProviderError
+from app.settings import Settings
+
+logger = logging.getLogger("copperline.ai")
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+APP_TITLE = "Copperline"
+JSON_ATTEMPTS = 2  # the first call plus one retry, for malformed JSON only
+
+# Why a call failed, in words the audit log can show.
+KINDS = {
+    "no_key": "no API key is set",
+    "payment": "the OpenRouter account is out of credit (402)",
+    "rate_limit": "OpenRouter is rate-limiting requests (429)",
+    "timeout": "the call took longer than the time limit",
+    "provider": "the provider refused or failed the call",
+    "malformed": "the reply wasn't the JSON asked for, twice",
+}
+
+
+class AIError(ProviderError):
+    """A failed AI call. `kind` is one of KINDS; `calls` holds the attempts that were made."""
+
+    def __init__(self, kind: str, detail: str = "", calls: list[CallRecord] | None = None):
+        super().__init__(f"{KINDS.get(kind, kind)}{': ' + detail if detail else ''}")
+        self.kind = kind
+        self.detail = detail
+        self.calls = calls or []
+
+
+class MalformedReply(ValueError):
+    """The model's reply isn't valid JSON of the expected shape."""
+
+
+@dataclass
+class AIReply:
+    data: dict
+    calls: list[CallRecord]
+
+
+class AIClient:
+    def __init__(self, settings: Settings, http_client: httpx.Client | None = None):
+        if not settings.openrouter_api_key:
+            raise AIError("no_key")
+        self.settings = settings
+        self.model = settings.openrouter_model
+        self._sdk = openai.OpenAI(
+            api_key=settings.openrouter_api_key,
+            base_url=settings.openrouter_base_url,
+            timeout=settings.openrouter_timeout,
+            max_retries=0,
+            default_headers={"HTTP-Referer": settings.app_url, "X-Title": APP_TITLE},
+            http_client=http_client,
+        )
+
+    def request_options(self, messages: list[dict], schema: dict, name: str) -> dict:
+        """Everything sent with one call (also used by the tests)."""
+        systems = [m for m in messages if m["role"] == "system"]
+        if len(systems) != 1 or messages[0]["role"] != "system":
+            raise ValueError("Every AI call has exactly one system message, first.")
+        return {
+            "model": self.model,
+            "messages": messages,
+            "max_tokens": self.settings.openrouter_max_tokens,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": name, "strict": True, "schema": schema},
+            },
+            "extra_body": {
+                "provider": {
+                    "order": [self.settings.openrouter_provider],
+                    "allow_fallbacks": False,
+                    "require_parameters": True,
+                },
+                "reasoning": {"effort": self.settings.openrouter_reasoning_effort},
+                "usage": {"include": True},
+            },
+        }
+
+    def complete_json(
+        self,
+        messages: list[dict],
+        schema: dict,
+        name: str,
+        validate: Callable[[dict], dict] | None = None,
+    ) -> AIReply:
+        """One AI call that must return JSON matching `schema` (checked by `validate`).
+
+        Malformed JSON gets one retry; any other failure raises AIError straight away.
+        """
+        options = self.request_options(messages, schema, name)
+        calls: list[CallRecord] = []
+        problem = ""
+        for _attempt in range(JSON_ATTEMPTS):
+            content, call = self._call(options, calls)
+            try:
+                data = _parse(content)
+                if validate:
+                    data = validate(data)
+            except MalformedReply as exc:
+                problem = str(exc)
+                call.error = f"malformed: {problem}"
+                logger.warning("AI reply malformed (%s); %s", problem, _call_line(call))
+                continue
+            return AIReply(data=data, calls=calls)
+        raise AIError("malformed", problem, calls)
+
+    def _call(self, options: dict, calls: list[CallRecord]) -> tuple[str, CallRecord]:
+        started = time.perf_counter()
+        call = CallRecord(model=self.model, provider="")
+        calls.append(call)
+        try:
+            response = self._sdk.chat.completions.create(**options)
+        except openai.APITimeoutError as exc:
+            raise self._failed(call, started, "timeout", str(exc), calls) from exc
+        except openai.APIStatusError as exc:
+            kind = {402: "payment", 429: "rate_limit"}.get(exc.status_code, "provider")
+            detail = f"HTTP {exc.status_code}: {_error_message(exc)}"
+            raise self._failed(call, started, kind, detail, calls) from exc
+        except (openai.APIError, httpx.HTTPError) as exc:
+            raise self._failed(call, started, "provider", str(exc), calls) from exc
+
+        call.seconds = round(time.perf_counter() - started, 3)
+        extra = response.model_extra or {}
+        call.provider = str(extra.get("provider") or "unknown")
+        call.model = response.model or self.model
+        usage = response.usage
+        if usage is not None:
+            call.prompt_tokens = usage.prompt_tokens or 0
+            call.completion_tokens = usage.completion_tokens or 0
+            call.cost_usd = float((usage.model_extra or {}).get("cost") or 0.0)
+
+        error = extra.get("error")
+        if error or not response.choices:
+            detail = error.get("message", str(error)) if isinstance(error, dict) else str(error)
+            raise self._failed(call, started, "provider", detail or "no reply", calls)
+        choice = response.choices[0]
+        logger.info("AI call ok; %s", _call_line(call))
+        if choice.finish_reason == "length":
+            return "", call  # cut off at the token cap: treated as malformed
+        return choice.message.content or "", call
+
+    def _failed(self, call, started, kind, detail, calls) -> AIError:
+        call.seconds = round(time.perf_counter() - started, 3)
+        call.provider = call.provider or "none"
+        call.error = f"{kind}: {detail}"[:300]
+        logger.warning("AI call failed (%s); %s", kind, _call_line(call))
+        return AIError(kind, detail[:300], calls)
+
+
+def _call_line(call: CallRecord) -> str:
+    return (
+        f"model={call.model} provider={call.provider} tokens_in={call.prompt_tokens} "
+        f"tokens_out={call.completion_tokens} cost=${call.cost_usd:.6f} seconds={call.seconds}"
+    )
+
+
+def _error_message(exc: openai.APIStatusError) -> str:
+    body = exc.body if isinstance(exc.body, dict) else {}
+    error = body.get("error", body) if isinstance(body, dict) else {}
+    if isinstance(error, dict) and error.get("message"):
+        return str(error["message"])[:200]
+    return str(exc.message)[:200]
+
+
+def _parse(content: str) -> dict:
+    text = (content or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`").removeprefix("json").strip()
+    if not text:
+        raise MalformedReply("empty or cut-off reply")
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise MalformedReply(f"not JSON ({exc.msg})") from exc
+    if not isinstance(data, dict):
+        raise MalformedReply("not a JSON object")
+    return data
+
+
+def get_ai_client(settings: Settings) -> AIClient | None:
+    """The AI client for these settings, or None when no API key is set (the fallback runs)."""
+    if not settings.openrouter_api_key:
+        return None
+    return AIClient(settings)

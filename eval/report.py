@@ -14,6 +14,8 @@ CSV_FIELDS = [
     "reasons",
     "unsupported_count",
     "unsupported",
+    "withheld",
+    "grounding_retry",
     "seconds",
     "agent",
     "model",
@@ -38,7 +40,13 @@ def totals(records: list[dict]) -> dict:
         "graded": passed + failed,
         "errors": sum(r["status"] == "error" for r in records),
         "unsupported": sum(len(r.get("unsupported", [])) for r in records),
+        "withheld": sum(len(r.get("withheld", [])) for r in records),
+        "grounding_retries": sum(_grounding_retried(r) for r in records),
     }
+
+
+def _grounding_retried(record: dict) -> bool:
+    return any(c.get("name") == "grounding" and c.get("retried") for c in record.get("checks", []))
 
 
 def p95(values: list[float]) -> float:
@@ -73,6 +81,8 @@ def write(out_dir: Path, records, meta, not_built, questions) -> list[Path]:
             row["reasons"] = "; ".join(r.get("reasons", []))
             row["unsupported"] = "; ".join(r.get("unsupported", []))
             row["unsupported_count"] = len(r.get("unsupported", []))
+            row["withheld"] = "; ".join(r.get("withheld", []))
+            row["grounding_retry"] = _grounding_retried(r)
             row["reply"] = _one_line(r.get("reply", ""))
             row["proposals"] = json.dumps(r.get("proposals", []))
             writer.writerow(row)
@@ -110,6 +120,8 @@ def summarise(records, meta, not_built, questions) -> str:
         f"({_pct(t['passed'], t['graded'])}); errors: {t['errors']}",
         f"- **Questions passed on every run:** {every_run} / {asked} ({_pct(every_run, asked)})",
         f"- **Unsupported figures:** {t['unsupported']} in {replies} replies",
+        f"- **Withheld figures:** {t['withheld']} (grounding check, after "
+        f"{t['grounding_retries']} grounding retries)",
         f"- **Time per answer:** average {sum(times) / len(times) if times else 0:.3f} s, "
         f"95th percentile {p95(times):.3f} s",
         f"- **Cost:** ${cost:.4f} · tokens {tokens_in:,} in, {tokens_out:,} out",
