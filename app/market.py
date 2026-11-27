@@ -36,21 +36,26 @@ logger = logging.getLogger("copperline.events")
 EVENT_LABEL = "Simulated headline"
 EVENT_MOVE_PCT = (2.0, 6.0)  # the size of a random event's move, either way
 EVENTS_KEPT = 500
-# Fictional headline templates: a ticker and a generic reason, no people, quotes or figures.
+# Headline templates describe only the simulated market move: a ticker, the size of the move
+# and simulated trading. No invented company events (products, earnings, lawsuits, executives,
+# deals), no people and no quotes. {t} is the ticker, {p} the size of the move.
 HEADLINES_UP = (
-    "{t} climbs after a new product announcement",
-    "{t} rises on a strong quarterly update",
-    "{t} gains as demand beats expectations",
-    "{t} jumps after a partnership is announced",
-    "{t} advances as a cost-cutting plan is unveiled",
+    "Simulated buying lifts {t} {p}%",
+    "{t} rises {p}% in simulated trading on heavy buying",
+    "{t} climbs {p}% as simulated buyers step in",
+    "{t} jumps {p}% in a burst of simulated trading",
 )
 HEADLINES_DOWN = (
-    "{t} slips after a product launch is delayed",
-    "{t} falls on a weak quarterly update",
-    "{t} drops as supply problems weigh",
-    "{t} declines after a service outage",
-    "{t} retreats as a big contract is put on hold",
+    "{t} falls {p}% in simulated trading on heavy selling",
+    "Simulated selling pulls {t} down {p}%",
+    "{t} slips {p}% as simulated sellers step in",
+    "{t} drops {p}% in a burst of simulated trading",
 )
+
+
+def headline_for(template: str, ticker: str, move: float) -> str:
+    """Fill a template: "{t} falls {p}% ..." with NVDA and -4.0 gives "NVDA falls 4% ..."."""
+    return template.format(t=ticker, p=f"{abs(move):g}")
 
 
 @dataclass(frozen=True)
@@ -168,7 +173,7 @@ class Market:
         with self._lock:
             if headline is None:
                 templates = HEADLINES_UP if move > 0 else HEADLINES_DOWN
-                headline = self._rng.choice(templates).format(t=symbol)
+                headline = headline_for(self._rng.choice(templates), symbol, move)
             before = round(self._prices[symbol], 2)
             after = max(MIN_PRICE, round(before * (1 + move / 100), 2))
             self._prices[symbol] = after

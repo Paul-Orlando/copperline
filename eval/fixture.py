@@ -34,8 +34,8 @@ OPEN_ORDERS = (
 # nvda_event: a negative simulated event on NVDA (held) and a positive one on TSLA (on the
 # watchlist, not held), injected after the prices are frozen (questions 61-63).
 EVENTS = (
-    ("NVDA", -4.0, "NVDA slips after a product launch is delayed"),
-    ("TSLA", 3.0, "TSLA climbs after a new product announcement"),
+    ("NVDA", -4.0, "NVDA falls 4% in simulated trading on heavy selling"),
+    ("TSLA", 3.0, "Simulated buying lifts TSLA 3%"),
 )
 FIXTURES = ("standard", "history", "open_orders", "nvda_event")
 

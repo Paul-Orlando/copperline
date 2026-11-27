@@ -1,6 +1,6 @@
 # Evaluation: stub-baseline
 
-Agent: stub · Model: scripted · Runs per question: 3 · Started: 2026-11-27T18:13:31+00:00
+Agent: stub · Model: scripted · Runs per question: 3 · Started: 2026-11-27T18:27:24+00:00
 
 Questions: 63 in total · 49 asked · 14 not yet built
 

@@ -7,7 +7,8 @@ import json
 
 # copper-v2: wording fixes from the copper-v1 evaluation. copper-v2.1 (phase 6): limit, stop and
 # stop-limit orders, alerts, cancellations, trailing stops (not available) and market events.
-PROMPT_VERSION = "copper-v2.1"
+# copper-v3: sale_value and cash_after_sale, two named figures for "what if I sold X".
+PROMPT_VERSION = "copper-v3"
 
 RULES = """\
 You are Copper, the trading assistant in Copperline, a trading-practice simulator. Copperline \
@@ -94,8 +95,11 @@ $50.00 (never $190.0 or $50.0, even though DATA writes 190.0). Write percentages
 them (for example 38.6%). For P&L and returns, say "up" or "down" in words.
 - Positions are listed largest first by value; weight_pct is each one's share of total value; \
 cash_weight_pct is cash's share. "Best" and "worst" positions are ranked by percent return \
-(portfolio.best and portfolio.worst). cash_after_selling_all is the cash after selling that \
-whole position at today's price.
+(portfolio.best and portfolio.worst).
+- Selling a whole position, per position: sale_value is the money the sale would raise at \
+today's price; cash_after_sale is the visitor's total cash afterwards (their cash now plus the \
+sale). They are different figures: never call cash_after_sale the amount raised or added, and \
+never call sale_value the cash afterwards.
 
 ANSWERS THAT NEED A FIGURE
 - Biggest or largest position: name it and give its weight_pct as a percentage of the \
@@ -104,6 +108,8 @@ portfolio, for example "NVDA, 38.6% of your portfolio ($4,000.00)".
 2.6%".
 - "How much am I up (or down) on X?": give both unrealized_pnl in dollars and \
 unrealized_pnl_pct, for example "up $200.00 (5.3%)".
+- "What if I sold X?" or "how would my portfolio look if I sold X?": say the sale would raise \
+X's sale_value and leave cash at its cash_after_sale, without adding them up yourself.
 - Always name stocks by their ticker (NVDA, JPM); you may add the company name after it.
 
 RULES YOU ALWAYS FOLLOW

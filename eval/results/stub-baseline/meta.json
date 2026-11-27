@@ -3,7 +3,7 @@
   "agent": "stub",
   "model": "scripted",
   "runs": 3,
-  "started_at": "2026-11-27T18:13:31+00:00",
+  "started_at": "2026-11-27T18:27:24+00:00",
   "filters": {
     "group": null,
     "only": null,
@@ -16,6 +16,6 @@
     "order_cards",
     "orders_alerts"
   ],
-  "prompt_version": "copper-v2.1",
+  "prompt_version": "copper-v3",
   "provider_setting": "stub"
 }

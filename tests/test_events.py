@@ -11,7 +11,14 @@ from pydantic import ValidationError
 
 from app import main, orders
 from app.db import connect
-from app.market import EVENT_LABEL, HEADLINES_DOWN, HEADLINES_UP, Market, price_events
+from app.market import (
+    EVENT_LABEL,
+    HEADLINES_DOWN,
+    HEADLINES_UP,
+    Market,
+    headline_for,
+    price_events,
+)
 from app.portfolio import create_user
 from app.settings import Settings
 from app.tickers import TICKERS
@@ -21,7 +28,7 @@ def test_an_injected_event_moves_the_price_and_is_labelled_and_logged(caplog):
     m = Market(seed=3)
     m.freeze({"NVDA": 800})
     with caplog.at_level(logging.INFO, logger="copperline.events"):
-        event = m.apply_event("NVDA", -4.0, "NVDA slips after a product launch is delayed")
+        event = m.apply_event("NVDA", -4.0, "NVDA falls 4% in simulated trading on heavy selling")
     assert float(m.price("NVDA")) == 768.0  # moves even while frozen, then stays
     m.tick()
     assert float(m.price("NVDA")) == 768.0
@@ -30,7 +37,10 @@ def test_an_injected_event_moves_the_price_and_is_labelled_and_logged(caplog):
     assert (d["ticker"], d["move_pct"], d["direction"]) == ("NVDA", -4.0, "down")
     assert (d["price_before"], d["price_after"]) == (800.0, 768.0)
     assert d["name"] == "NVIDIA Corporation"
-    assert "Simulated market event 1: NVDA slips after a product launch is delayed" in caplog.text
+    assert (
+        "Simulated market event 1: NVDA falls 4% in simulated trading on heavy selling"
+        in caplog.text
+    )
     assert m.history("NVDA")[-1][1] == 768.0  # on the chart too
 
 
@@ -43,15 +53,43 @@ def test_random_events_move_two_to_six_percent_with_template_headlines():
         moved = float(m.price(event.ticker) / before[event.ticker] - 1) * 100
         assert abs(moved - event.move_pct) < 0.1
         templates = HEADLINES_UP if event.move_pct > 0 else HEADLINES_DOWN
-        assert event.headline in {t.format(t=event.ticker) for t in templates}
+        assert event.headline in {headline_for(t, event.ticker, event.move_pct) for t in templates}
     assert len({e["ticker"] for e in m.events()}) > 10  # spread across tickers
 
 
-def test_headlines_are_fictional_templates():
-    for template in HEADLINES_UP + HEADLINES_DOWN:
-        assert template.startswith("{t} ")
-        assert not re.search(r"\d|\"|'|\bsaid\b|\bsays\b|CEO", template)  # no figures, quotes
+# Headlines describe only the simulated market move: no invented company events.
+COMPANY_EVENT_WORDS = (
+    r"products?|launch\w*|releases?|earnings|quarter\w*|profits?|revenue|sales|guidance|"
+    r"outlook|forecasts?|lawsuits?|su(e|es|ed|ing)|court|regulat\w*|probe|investigat\w*|"
+    r"executives?|ceo|cfo|chair\w*|founder|boss|management|board|deals?|merger|acquisitions?|"
+    r"acquires?|buyout|takeover|partnerships?|contracts?|layoffs?|strike|outage|recall|"
+    r"announce\w*|unveil\w*|plans?|supply|demand"
+)
+
+
+def test_headlines_describe_only_simulated_market_moves():
+    templates = HEADLINES_UP + HEADLINES_DOWN
     assert len(HEADLINES_UP) >= 4 and len(HEADLINES_DOWN) >= 4
+    for template in templates:
+        assert "{t}" in template and "{p}%" in template
+        assert "simulated" in template.lower()
+        assert not re.search(rf"\b({COMPANY_EVENT_WORDS})\b", template, re.IGNORECASE), template
+        assert not re.search(r"\d|\"|'|\bsaid\b|\bsays\b", template)  # no quotes
+    assert headline_for(HEADLINES_DOWN[0], "NVDA", -4.0) == (
+        "NVDA falls 4% in simulated trading on heavy selling"
+    )
+    assert headline_for(HEADLINES_UP[0], "TSLA", 3.4) == "Simulated buying lifts TSLA 3.4%"
+
+
+def test_the_company_event_check_catches_old_style_headlines():
+    for bad in (
+        "{t} slips after a product launch is delayed {p}%",
+        "{t} falls on a weak quarterly update",
+        "{t} drops as a lawsuit is filed",
+        "{t} jumps after the CEO steps down",
+        "{t} climbs after a deal is announced",
+    ):
+        assert re.search(rf"\b({COMPANY_EVENT_WORDS})\b", bad, re.IGNORECASE), bad
 
 
 def test_no_random_events_while_frozen():
@@ -77,10 +115,10 @@ def test_event_sizes_are_bounded(move):
 
 
 def test_events_api(client, market):
-    market.apply_event("NVDA", -4.0, "NVDA slips after a product launch is delayed")
+    market.apply_event("NVDA", -4.0, "NVDA falls 4% in simulated trading on heavy selling")
     body = client.get("/api/events").json()
     assert body["label"] == "Simulated headline" and body["simulated"] is True
-    assert body["events"][0]["headline"] == "NVDA slips after a product launch is delayed"
+    assert body["events"][0]["headline"] == "NVDA falls 4% in simulated trading on heavy selling"
     assert client.get("/api/events?ticker=AAPL").json()["events"] == []
     assert client.get("/api/events?ticker=ZZZZ").status_code == 400
 

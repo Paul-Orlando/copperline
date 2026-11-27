@@ -41,8 +41,8 @@ def serve(db_path: str) -> tuple[uvicorn.Server, threading.Thread, str]:
     )
     market = Market(seed=5)
     market.freeze()  # still prices, so every screenshot shows the same figures
-    market.apply_event("NVDA", 3.4, "NVDA gains as demand beats expectations")
-    market.apply_event("JPM", -2.6, "JPM falls on a weak quarterly update")
+    market.apply_event("NVDA", 3.4, "NVDA rises 3.4% in simulated trading on heavy buying")
+    market.apply_event("JPM", -2.6, "JPM slips 2.6% as simulated sellers step in")
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_market] = lambda: market
     fake = FakeModel(respond=scripted_respond).client(ai_settings())

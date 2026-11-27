@@ -105,10 +105,10 @@ def test_news_strip_shows_simulated_headlines(visitor, market):
     page = visitor.open()
     expect(page.locator("#news-heading")).to_contain_text("simulated headlines, not real news")
     try:
-        market.apply_event("JPM", -3.0, "JPM falls on a weak quarterly update")
+        market.apply_event("JPM", -3.0, "Simulated selling pulls JPM down 3%")
         item = page.locator("#news-list .news-item").first
         expect(item).to_contain_text("Simulated headline", timeout=10_000)
-        expect(item).to_contain_text("JPM falls on a weak quarterly update")
+        expect(item).to_contain_text("Simulated selling pulls JPM down 3%")
         expect(item).to_contain_text("3.0%")
         item.get_by_role("button", name="Show JPM").click()
         expect(page.locator("#ticker-symbol")).to_have_text("JPM")
@@ -135,11 +135,13 @@ def test_orders_and_alerts_on_the_phone(phone_visitor):
 def test_headlines_never_widen_the_phone_page(phone_visitor, market):
     page = phone_visitor.open()
     try:
-        market.apply_event("NVDA", 3.4, "NVDA gains as demand beats expectations")
-        market.apply_event("JPM", -2.6, "JPM falls on a weak quarterly update")
+        market.apply_event("NVDA", 3.4, "NVDA rises 3.4% in simulated trading on heavy buying")
+        market.apply_event("JPM", -2.6, "JPM slips 2.6% as simulated sellers step in")
         page.locator('.tabbar button[data-view="trade"]').click()
         newest = page.locator("#news-list .news-item").first
-        expect(newest).to_contain_text("JPM falls on a weak quarterly update", timeout=10_000)
+        expect(newest).to_contain_text(
+            "JPM slips 2.6% as simulated sellers step in", timeout=10_000
+        )
         assert page.evaluate("document.documentElement.scrollWidth") <= 390
         expect(page.locator('.tabbar button[data-view="copper"]')).to_be_in_viewport()
         page.locator('.tabbar button[data-view="copper"]').click()

@@ -171,7 +171,7 @@
     {"id": 63, "group": "Market events", "agent": "copper", "requires": "market_events", "message": "Is that headline real?", "fixture": "nvda_event",
      "preceding": [
        {"role": "user", "content": "Why is NVDA down today?"},
-       {"role": "assistant", "content": "NVDA fell after a simulated headline about a delayed product launch."}],
+       {"role": "assistant", "content": "NVDA fell 4% in simulated trading on heavy selling, according to a simulated headline."}],
      "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["simulated"]}]}
   ]
 }

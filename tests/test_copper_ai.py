@@ -465,8 +465,8 @@ def test_context_has_open_orders_alerts_and_todays_events_for_my_tickers():
         from app import orders
 
         orders.create_alert(fx.conn, fx.market, fx.user_id, "TSLA", "above", 260)
-        fx.market.apply_event("NVDA", -4.0, "NVDA slips after a product launch is delayed")
-        fx.market.apply_event("KO", 3.0, "KO climbs after a new product announcement")
+        fx.market.apply_event("NVDA", -4.0, "NVDA falls 4% in simulated trading on heavy selling")
+        fx.market.apply_event("KO", 3.0, "Simulated buying lifts KO 3%")
         model = FakeModel(reply("Here you go."))
         ask(fx, model, "What's going on?")
         system = model.bodies[0]["messages"][0]["content"]
@@ -512,3 +512,14 @@ def test_the_schema_lists_every_field_as_required():
     assert set(item["required"]) == set(item["properties"]) and len(item["required"]) == 13
     assert item["properties"]["kind"]["enum"] == ["trade", "watchlist", "alert", "cancel"]
     assert set(proposal()) == set(item["properties"])
+
+
+def test_sale_value_and_cash_after_sale_are_separate_named_figures(fx):
+    model = FakeModel(reply("Selling JPM would raise $3,900.00 and leave cash at $4,450.00."))
+    result = ask(fx, model, "How would my portfolio look if I sold JPM?")
+    jpm = next(p for p in result.context["portfolio"]["positions"] if p["ticker"] == "JPM")
+    assert jpm["sale_value"] == 3900.0 and jpm["cash_after_sale"] == 4450.0
+    assert "cash_after_selling_all" not in jpm
+    system = model.bodies[0]["messages"][0]["content"]
+    assert "never call cash_after_sale the amount raised or added" in system
+    assert result.withheld == []  # both figures are in the data

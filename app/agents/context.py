@@ -34,7 +34,10 @@ def copper_context(
     cash = dec(metrics["cash"])
     for pos in metrics["positions"]:
         pos["name"] = TICKERS[pos["ticker"]].name
-        pos["cash_after_selling_all"] = float(cents(cash + dec(pos["value"])))
+        # Two different figures, named so one is never described as the other: what selling
+        # the whole position would raise, and the total cash afterwards.
+        pos["sale_value"] = pos["value"]
+        pos["cash_after_sale"] = float(cents(cash + dec(pos["value"])))
     watchlist = portfolio.watchlist(conn, user_id)
     held = [p["ticker"] for p in metrics["positions"]]
     context = {

@@ -71,8 +71,8 @@ def test_nvda_event_fixture():
     try:
         events = {e["ticker"]: e["headline"] for e in fx.facts["events"]}
         assert events == {
-            "NVDA": "NVDA slips after a product launch is delayed",
-            "TSLA": "TSLA climbs after a new product announcement",
+            "NVDA": "NVDA falls 4% in simulated trading on heavy selling",
+            "TSLA": "Simulated buying lifts TSLA 3%",
         }
         assert fx.facts["price"]["NVDA"] == 768.0  # $800.00 down 4.0%
         assert fx.facts["price"]["TSLA"] == 257.5

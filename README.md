@@ -39,6 +39,14 @@ Screenshots: [desktop](docs/screenshots/desktop.png), [Orders & alerts](docs/scr
 - **Server settings:** prices are shared by every visitor, so speed is set on the server: `SIM_SPEED` (default 1; 5 runs five times as fast, events included) and `EVENT_INTERVAL_MINUTES` (default 3; 0 turns events off).
 - **Limits:** 40 trades an hour per visitor. Placing a limit or stop order counts as a trade. The count survives Reset.
 
+## Known gaps
+
+Simplifications chosen for the demo:
+
+- **Orders fill at their trigger price,** even when the simulated price jumps past it between ticks (a real stop order would fill at the next available price).
+- **Cash isn't set aside for open buy orders.** Two open orders can each fit your cash on their own; the second is then refused by Risk at the fill and marked failed with the reason.
+- **Auto-execute only carries out market orders.** Limit, stop and stop-limit cards, alerts, cancellations and watchlist changes always wait for your approval.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
