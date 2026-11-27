@@ -314,8 +314,12 @@ def summary(conn: sqlite3.Connection, market: Market, user_id: str) -> dict:
     """The analytics Copper is given (and the evaluation grades against): figures only."""
     a = analytics(conn, market, user_id, "All")
     s, perf, mine, ai = a["stats"], a["performance"], a["you_vs_ai"]["you"], a["you_vs_ai"]["ai"]
+    # Three realised-P&L figures, named so none can be taken for another: the total over every
+    # closed trade, and that total split by who placed the trades.
     return {
-        "realized_pnl": a["pnl"]["realized_pnl"],
+        "total_realized_pnl": a["pnl"]["realized_pnl"],
+        "your_trades_realized_pnl": mine["realized_pnl"],
+        "copper_trades_realized_pnl": ai["realized_pnl"],
         "unrealized_pnl": a["pnl"]["unrealized_pnl"],
         "return_pct": perf["total_return_pct"],
         "return_basis": "total value against the $10,000.00 starting cash",
@@ -338,10 +342,12 @@ def summary(conn: sqlite3.Connection, market: Market, user_id: str) -> dict:
             "realized_pnl": s["worst_trade"]["realized_pnl"],
         },
         "trades_per_day": s["trades_per_day"],
-        "you_realized_pnl": mine["realized_pnl"],
-        "ai_realized_pnl": ai["realized_pnl"],
-        "you": mine,
-        "ai": ai,
+        "your_trades": mine["trades"],
+        "your_closed_trades": mine["closed_trades"],
+        "your_win_rate_pct": mine["win_rate_pct"],
+        "copper_trades": ai["trades"],
+        "copper_closed_trades": ai["closed_trades"],
+        "copper_win_rate_pct": ai["win_rate_pct"],
         "cards": {k: v for k, v in a["you_vs_ai"]["cards"].items() if k != "rates_rule"},
         "concentration": a["allocation"]["concentration"]["level"],
         "concentration_rule": a["allocation"]["concentration"]["rule"],

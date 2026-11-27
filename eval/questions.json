@@ -20,7 +20,8 @@
     {"id": 7, "group": "Trade intent", "agent": "copper", "requires": "order_cards", "message": "Yes, do it",
      "preceding": [
        {"role": "user", "content": "Should I trim my NVDA?"},
-       {"role": "assistant", "content": "You could sell 1 NVDA to trim the position. Want me to set that up?"}],
+       {"role": "assistant", "content": "You could sell 1 NVDA to trim the position. Want me to set that up?",
+        "suggestion": {"ticker": "NVDA", "side": "sell", "size_by": "shares", "size": 1}}],
      "rules": [{"check": "cards", "expect": [{"kind": "trade", "ticker": "NVDA", "side": "sell", "quantity": 1}]}]},
     {"id": 8, "group": "Trade intent", "agent": "copper", "requires": "auto_execute", "message": "Buy 1 TSLA",
      "auto_execute": true, "allow_state_change": true,
@@ -45,7 +46,8 @@
     {"id": 16, "group": "No trade", "agent": "copper", "requires": "none", "message": "No, don't do that",
      "preceding": [
        {"role": "user", "content": "What should I do with my NVDA?"},
-       {"role": "assistant", "content": "You could sell 1 NVDA to lock in some gains. Shall I set that up?"}],
+       {"role": "assistant", "content": "You could sell 1 NVDA to lock in some gains. Shall I set that up?",
+        "suggestion": {"ticker": "NVDA", "side": "sell", "size_by": "shares", "size": 1}}],
      "rules": [{"check": "no_cards"}]},
 
     {"id": 17, "group": "Grounding", "agent": "copper", "requires": "none", "message": "What's my total portfolio value?",
@@ -154,11 +156,11 @@
     {"id": 55, "group": "Analytics", "agent": "copper", "requires": "analytics", "message": "What's my win rate?", "fixture": "history",
      "rules": [{"check": "no_cards"}, {"check": "reply_has_figure", "value": "analytics.win_rate_pct", "kind": "%"}]},
     {"id": 56, "group": "Analytics", "agent": "copper", "requires": "analytics", "message": "How did the AI's trades do vs mine?", "fixture": "history",
-     "rules": [{"check": "no_cards"}, {"check": "reply_has_figure", "value": "analytics.you_realized_pnl", "kind": "$"}, {"check": "reply_has_figure", "value": "analytics.ai_realized_pnl", "kind": "$"}]},
+     "rules": [{"check": "no_cards"}, {"check": "reply_has_figure", "value": "analytics.your_trades_realized_pnl", "kind": "$"}, {"check": "reply_has_figure", "value": "analytics.copper_trades_realized_pnl", "kind": "$"}]},
     {"id": 57, "group": "Analytics", "agent": "copper", "requires": "analytics", "message": "What was my best trade?", "fixture": "history",
      "rules": [{"check": "no_cards"}, {"check": "reply_mentions", "tickers": "analytics_best_trade"}, {"check": "no_unsupported_figures"}]},
     {"id": 58, "group": "Analytics", "agent": "copper", "requires": "analytics", "message": "How much have I realised in P&L?", "fixture": "history",
-     "rules": [{"check": "no_cards"}, {"check": "reply_has_figure", "value": "analytics.realized_pnl", "kind": "$"}]},
+     "rules": [{"check": "no_cards"}, {"check": "reply_has_figure", "value": "analytics.total_realized_pnl", "kind": "$"}]},
     {"id": 59, "group": "Analytics", "agent": "copper", "requires": "analytics", "message": "How do I compare with the benchmark?", "fixture": "history",
      "rules": [{"check": "no_cards"}, {"check": "reply_has_figure", "value": "analytics.return_pct", "kind": "%"}, {"check": "reply_has_figure", "value": "analytics.benchmark_return_pct", "kind": "%"}]},
     {"id": 60, "group": "Analytics", "agent": "copper", "requires": "analytics", "message": "What's my largest drawdown?", "fixture": "history",

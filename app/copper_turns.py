@@ -98,13 +98,14 @@ def start_turn(conn: sqlite3.Connection, user_id: str, address: str, message: st
 
 def history(conn: sqlite3.Connection, user_id: str, before_id: int) -> list[Turn]:
     rows = conn.execute(
-        "SELECT message, reply FROM copper_turns WHERE user_id = ? AND id < ? AND status = 'done' "
-        "ORDER BY id DESC LIMIT ?",
+        "SELECT message, reply, suggestion FROM copper_turns "
+        "WHERE user_id = ? AND id < ? AND status = 'done' ORDER BY id DESC LIMIT ?",
         (user_id, before_id, copper.HISTORY_TURNS),
     ).fetchall()
     turns: list[Turn] = []
     for row in reversed(rows):
-        turns += [Turn("user", row["message"]), Turn("assistant", row["reply"] or "")]
+        suggestion = json.loads(row["suggestion"]) if row["suggestion"] else None
+        turns += [Turn("user", row["message"]), Turn("assistant", row["reply"] or "", suggestion)]
     return turns
 
 
@@ -156,7 +157,7 @@ def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: Ag
         conn.execute(
             "UPDATE copper_turns SET reply = ?, status = 'done', fallback = ?, model = ?, "
             "provider = ?, prompt_tokens = ?, completion_tokens = ?, cost_usd = ?, seconds = ?, "
-            "audit = ? WHERE id = ? AND user_id = ?",
+            "audit = ?, suggestion = ? WHERE id = ? AND user_id = ?",
             (
                 result.reply,
                 result.fallback,
@@ -167,6 +168,7 @@ def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: Ag
                 round(sum(c.cost_usd for c in calls), 6),
                 round(sum(c.seconds for c in calls), 3),
                 json.dumps(audit, ensure_ascii=False),
+                json.dumps(result.suggestion) if result.suggestion else None,
                 turn_id,
                 user_id,
             ),

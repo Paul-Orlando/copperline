@@ -14,7 +14,7 @@ from collections.abc import Iterable, Mapping
 from decimal import Decimal
 
 from app.agents import grounding
-from app.agents.base import AgentResult, CallRecord, Proposal, Turn, as_turns
+from app.agents.base import AgentResult, CallRecord, Proposal, Turn, as_turns, last_suggestion
 from app.agents.cards import (
     CardRefused,
     alert_card,
@@ -39,7 +39,7 @@ from app.market import Market
 from app.metrics import CONCENTRATION_RULE, concentration
 from app.money import dec, fmt_money, fmt_shares, shares
 from app.orders import TYPE_NAMES, describe
-from app.tickers import normalize, unknown_ticker_message
+from app.tickers import TICKERS, normalize, unknown_ticker_message
 from app.trading import OrderRejected, mark_source, place_market_order
 
 ENGINES = ("stub", "ai")
@@ -125,7 +125,29 @@ def validate_reply(data: dict) -> dict:
             value = p.get(key, 0)
             if isinstance(value, bool) or not isinstance(value, int | float):
                 raise MalformedReply(f"a proposal's {key} isn't a number")
-    return {"reply": reply.strip()[:MAX_REPLY_CHARS], "proposals": proposals[:MAX_PROPOSALS]}
+    return {
+        "reply": reply.strip()[:MAX_REPLY_CHARS],
+        "proposals": proposals[:MAX_PROPOSALS],
+        "suggestion": clean_suggestion(data.get("suggestion")),
+    }
+
+
+def clean_suggestion(raw) -> dict | None:
+    """The trade a reply offers, kept only if it's a real buy or sell of a known ticker with a
+    positive size; anything else (including side "none") means no suggestion."""
+    if not isinstance(raw, dict) or raw.get("side") not in ("buy", "sell"):
+        return None
+    ticker = normalize(str(raw.get("ticker", "")))
+    size = raw.get("size")
+    if (
+        ticker not in TICKERS
+        or raw.get("size_by") not in ("shares", "dollars", "fraction_of_position")
+        or isinstance(size, bool)
+        or not isinstance(size, int | float)
+        or size <= 0
+    ):
+        return None
+    return {"ticker": ticker, "side": raw["side"], "size_by": raw["size_by"], "size": size}
 
 
 _ONE_DECIMAL = re.compile(r"(\$\s?\d[\d,]*\.\d)(?!\d)")
@@ -146,11 +168,17 @@ class AICopper:
         self, user_id: str, message: str, history=None, auto_execute: bool = False
     ) -> AgentResult:
         message = clean(message)
+        turns = as_turns(history)
         context = copper_context(
-            self.conn, self.market, user_id, auto_execute=auto_execute, message=message
+            self.conn,
+            self.market,
+            user_id,
+            auto_execute=auto_execute,
+            message=message,
+            last_suggestion=last_suggestion(turns),
         )
         messages = [system_message(context)]
-        for turn in as_turns(history)[-2 * HISTORY_TURNS :]:
+        for turn in turns[-2 * HISTORY_TURNS :]:
             if turn.role in ("user", "assistant") and turn.content:
                 messages.append({"role": turn.role, "content": turn.content[:MAX_REPLY_CHARS]})
         messages.append({"role": "user", "content": message})
@@ -207,6 +235,9 @@ class AICopper:
             reply = data["reply"]
 
         result.model_proposals = list(data["proposals"])
+        # Stored on the turn; the next message gets it as last_suggestion. A reply that
+        # proposed cards has nothing left to confirm.
+        result.suggestion = None if cards else data.get("suggestion")
         result.proposals = cards
         result.refused = refused
         notes = [c.derived for c in cards if c.derived]
@@ -457,9 +488,12 @@ class ScriptedCopper:
     def handle_message(self, user_id: str, message: str, history=None) -> AgentResult:
         started = time.perf_counter()
         self.user_id = user_id
-        self.context = copper_context(self.conn, self.market, user_id)
+        turns = as_turns(history)
+        self.context = copper_context(
+            self.conn, self.market, user_id, last_suggestion=last_suggestion(turns)
+        )
         self.positions = {p["ticker"]: p for p in self.context["portfolio"]["positions"]}
-        reply, proposals = self._respond(clean(message), as_turns(history))
+        reply, proposals = self._respond(clean(message), turns)
         call = CallRecord(self.model, self.provider, seconds=time.perf_counter() - started)
         return AgentResult(reply=reply, proposals=proposals, context=self.context, calls=[call])
 
@@ -653,10 +687,34 @@ class ScriptedCopper:
         return f"I can't set that up: {exc.reason}"
 
     def _confirm(self, history: list[Turn]) -> tuple[str, list[Proposal]]:
-        last = next((t for t in reversed(history) if t.role == "assistant"), None)
-        if last and has(last.content, r"\b(buy|buying|sell|selling)\b"):
-            return self._trades(last.content.split("?")[0])
-        return "What would you like me to set up?", []
+        """A "yes": set up the trade the previous reply offered (stored as last_suggestion)."""
+        s = last_suggestion(history)
+        if not s:
+            return "What would you like me to set up? For example: Buy 2 AAPL.", []
+        try:
+            if s["size_by"] == "fraction_of_position":
+                held = self.positions.get(s["ticker"], {}).get("quantity")
+                if not held:
+                    raise CardRefused(f"You don't hold any {s['ticker']}.")
+                card = trade_card(
+                    self.conn,
+                    self.market,
+                    self.user_id,
+                    s["ticker"],
+                    s["side"],
+                    dec(held) * dec(s["size"]),
+                )
+            elif s["size_by"] == "dollars":
+                card = trade_card(
+                    self.conn, self.market, self.user_id, s["ticker"], s["side"], amount=s["size"]
+                )
+            else:
+                card = trade_card(
+                    self.conn, self.market, self.user_id, s["ticker"], s["side"], s["size"]
+                )
+        except CardRefused as exc:
+            return self._refused(exc), []
+        return self._describe_card(card) + " Nothing is traded until you approve it.", [card]
 
     # --- limit, stop and trailing-stop orders, alerts, cancels ------------------------------
 
@@ -807,8 +865,8 @@ class ScriptedCopper:
         if has(lower, r"\b(ai|copper)'?s? trades\b|\bvs\.? mine\b"):
             return (
                 f"Copper's trades (cards you approved and auto-executed ones) have realised "
-                f"{_money(a['ai_realized_pnl'], True)}; yours have realised "
-                f"{_money(a['you_realized_pnl'], True)}."
+                f"{_money(a['copper_trades_realized_pnl'], True)}; yours have realised "
+                f"{_money(a['your_trades_realized_pnl'], True)}."
             )
         if has(lower, r"\bbenchmark\b"):
             return (
@@ -828,8 +886,8 @@ class ScriptedCopper:
             loss = "none yet" if a["average_loss"] is None else _money(a["average_loss"], True)
             return f"Your average winning trade made {gain}; your average losing trade {loss}."
         return (
-            f"You've realised {_money(a['realized_pnl'], True)} in P&L from closed trades, and "
-            f"your unrealised P&L is {_money(a['unrealized_pnl'], True)}."
+            f"You've realised {_money(a['total_realized_pnl'], True)} in P&L from closed "
+            f"trades, and your unrealised P&L is {_money(a['unrealized_pnl'], True)}."
         )
 
     # --- market events -------------------------------------------------------------------------

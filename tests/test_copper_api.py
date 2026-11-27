@@ -330,3 +330,16 @@ def test_copper_cant_cancel_another_visitors_order(make_client):
     data = model.bodies[0]["messages"][0]["content"]
     assert '"open_orders":[]' in data
     assert len(alice.get("/api/orders/open").json()["orders"]) == 1
+
+
+def test_the_suggestion_is_stored_on_the_turn_and_sent_with_the_next(client):
+    offer = {
+        **reply("You could buy 2 AAPL. Want me to set that up?"),
+        "suggestion": {"ticker": "AAPL", "side": "buy", "size_by": "shares", "size": 2},
+    }
+    model = use_model(offer, reply("I've set up a card.", proposal(ticker="AAPL", size=2)))
+    say(client, "Should I buy AAPL?")
+    card = card_of(say(client, "Yes, do it"))
+    assert (card["ticker"], card["quantity"]) == ("AAPL", 2.0)
+    system = model.bodies[1]["messages"][0]["content"]
+    assert '"last_suggestion":{"ticker":"AAPL","side":"buy","size_by":"shares","size":2}' in system

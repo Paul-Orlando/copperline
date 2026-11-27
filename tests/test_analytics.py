@@ -90,8 +90,10 @@ def test_performance_and_allocation_on_the_fixture(history):
 
 def test_the_summary_copper_and_the_evaluation_use(history):
     s = history.facts["analytics"]
-    assert s["win_rate_pct"] == 33.33 and s["realized_pnl"] == 0.0
-    assert (s["ai_realized_pnl"], s["you_realized_pnl"]) == (150.0, -150.0)
+    assert s["win_rate_pct"] == 33.33 and s["total_realized_pnl"] == 0.0
+    assert (s["copper_trades_realized_pnl"], s["your_trades_realized_pnl"]) == (150.0, -150.0)
+    # No bare "realized_pnl" at the top level, so no figure can stand in for another.
+    assert "realized_pnl" not in s and "you_realized_pnl" not in s and "ai_realized_pnl" not in s
     assert s["return_pct"] == 3.5 and s["max_drawdown_pct"] == 0.0
     assert s["benchmark"] == "VOO (simulated)"
     assert history.facts["analytics_best_trade"] == ["MSFT"]

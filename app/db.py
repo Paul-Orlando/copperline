@@ -155,6 +155,8 @@ MIGRATIONS = (
     # "auto" (auto-execute). A limit or stop order keeps the source of whoever placed it.
     ("orders", "source", "TEXT NOT NULL DEFAULT 'manual'"),
     ("users", "reset_at", "TEXT"),
+    # The trade a Copper reply offered (JSON), passed to the next turn as last_suggestion.
+    ("copper_turns", "suggestion", "TEXT"),
 )
 
 

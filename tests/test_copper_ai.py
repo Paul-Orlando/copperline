@@ -523,3 +523,64 @@ def test_sale_value_and_cash_after_sale_are_separate_named_figures(fx):
     system = model.bodies[0]["messages"][0]["content"]
     assert "never call cash_after_sale the amount raised or added" in system
     assert result.withheld == []  # both figures are in the data
+
+
+# --- "yes, do it": the stored suggestion -----------------------------------------------------
+
+NVDA_SELL_1 = {"ticker": "NVDA", "side": "sell", "size_by": "shares", "size": 1}
+DATA_MARKER = "DATA (from the Copperline server; prices simulated)\n"
+
+
+def test_a_reply_that_offers_a_trade_stores_it_as_a_suggestion(fx):
+    offer = {**reply("You could sell 1 NVDA. Want me to set that up?"), "suggestion": NVDA_SELL_1}
+    result = ask(fx, FakeModel(offer), "Should I trim my NVDA?")
+    assert result.proposals == [] and result.suggestion == NVDA_SELL_1
+    # "none" or junk suggestions are dropped.
+    for junk in (
+        {"ticker": "", "side": "none", "size_by": "none", "size": 0},
+        {"ticker": "ZZZZ", "side": "sell", "size_by": "shares", "size": 1},
+        {"ticker": "NVDA", "side": "sell", "size_by": "shares", "size": -2},
+    ):
+        result = ask(fx, FakeModel({**reply("Okay."), "suggestion": junk}), "Hmm")
+        assert result.suggestion is None, junk
+
+
+def test_a_confirmation_gets_the_last_suggestion_in_its_data(fx):
+    history = [
+        {"role": "user", "content": "Should I trim my NVDA?"},
+        {"role": "assistant", "content": "You could sell 1 NVDA.", "suggestion": NVDA_SELL_1},
+    ]
+    card = proposal(ticker="NVDA", side="sell", size=1)
+    model = FakeModel(reply("I've set up a card to sell 1 NVDA.", card))
+    result = ask(fx, model, "Yes, do it", history)
+    system = model.bodies[0]["messages"][0]["content"]
+    assert json.loads(system.split(DATA_MARKER)[1])["last_suggestion"] == NVDA_SELL_1
+    assert "Confirmations" in system and "DATA.last_suggestion" in system
+    assert [(c.ticker, c.side, c.quantity) for c in result.proposals] == [("NVDA", "sell", 1.0)]
+    assert result.suggestion is None  # proposed, so nothing left to confirm
+
+
+def test_without_a_suggestion_the_data_says_null(fx):
+    model = FakeModel(reply("What would you like to do?"))
+    ask(fx, model, "Yes, do it")
+    assert '"last_suggestion":null' in model.bodies[0]["messages"][0]["content"]
+
+
+def test_the_scripted_fallback_uses_the_suggestion_too(fx):
+    history = [{"role": "assistant", "content": "Sell 1 NVDA?", "suggestion": NVDA_SELL_1}]
+    result = copper.handle_message(fx.user_id, "yes", history, conn=fx.conn, market=fx.market)
+    assert [(c.ticker, c.side, c.quantity) for c in result.proposals] == [("NVDA", "sell", 1.0)]
+    nothing = copper.handle_message(fx.user_id, "yes", [], conn=fx.conn, market=fx.market)
+    assert nothing.proposals == [] and "What would you like me to set up?" in nothing.reply
+
+
+def test_the_schema_asks_for_a_suggestion():
+    from app.agents.copper_prompt import REPLY_SCHEMA
+
+    assert REPLY_SCHEMA["required"] == ["reply", "proposals", "suggestion"]
+    assert set(REPLY_SCHEMA["properties"]["suggestion"]["required"]) == {
+        "ticker",
+        "side",
+        "size_by",
+        "size",
+    }

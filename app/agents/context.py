@@ -29,6 +29,7 @@ def copper_context(
     *,
     auto_execute: bool = False,
     message: str = "",
+    last_suggestion: dict | None = None,
 ) -> dict:
     metrics = portfolio_metrics(conn, market, user_id).as_dict()
     cash = dec(metrics["cash"])
@@ -63,6 +64,8 @@ def copper_context(
             "auto_execute_max_orders_per_message": AUTO_MAX_PER_MESSAGE,
         },
     }
+    # The trade Copper's previous reply offered (null if none): what "yes, do it" refers to.
+    context["last_suggestion"] = last_suggestion
     typed = numbers_typed(message)
     if typed:
         context["visitor_figures"] = typed

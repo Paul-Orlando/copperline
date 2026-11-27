@@ -8,6 +8,9 @@ from dataclasses import asdict, dataclass, field
 class Turn:
     role: str  # "user" or "assistant"
     content: str
+    # On an assistant turn: the trade it offered ("Want me to set that up?"), as data, so a
+    # following "yes, do it" refers to it: {ticker, side, size_by, size}.
+    suggestion: dict | None = None
 
 
 def as_turns(history: Iterable[Turn | Mapping] | None) -> list[Turn]:
@@ -16,8 +19,21 @@ def as_turns(history: Iterable[Turn | Mapping] | None) -> list[Turn]:
         if isinstance(item, Turn):
             turns.append(item)
         else:
-            turns.append(Turn(str(item["role"]), str(item["content"])))
+            suggestion = item.get("suggestion")
+            turns.append(
+                Turn(
+                    str(item["role"]),
+                    str(item["content"]),
+                    dict(suggestion) if isinstance(suggestion, Mapping) else None,
+                )
+            )
     return turns
+
+
+def last_suggestion(history: list[Turn]) -> dict | None:
+    """The trade the previous assistant turn offered, if it offered one."""
+    last = next((t for t in reversed(history) if t.role == "assistant"), None)
+    return last.suggestion if last else None
 
 
 @dataclass
@@ -92,9 +108,11 @@ class AgentResult:
     withheld: list[str] = field(default_factory=list)
     fallback: str | None = None
     auto_execute: bool = False
+    suggestion: dict | None = None  # the trade this reply offers, stored for the next turn
 
     def as_dict(self) -> dict:
         return {
+            "suggestion": self.suggestion,
             "reply": self.reply,
             "proposals": [p.as_dict() for p in self.proposals],
             "fills": list(self.fills),
