@@ -18,7 +18,10 @@ ALL = (
 # auto_execute: the per-visitor switch, with its caps (phase 5).
 # orders_alerts: limit, stop and stop-limit orders, alerts and cancels, as cards (phase 6).
 # market_events: simulated events with fictional headlines, in Copper's context (phase 6).
-BUILT = frozenset({"none", "order_cards", "auto_execute", "orders_alerts", "market_events"})
+# analytics: My performance and Copper's analytics summary (phase 8).
+BUILT = frozenset(
+    {"none", "order_cards", "auto_execute", "orders_alerts", "market_events", "analytics"}
+)
 
 
 def is_built(tag: str) -> bool:

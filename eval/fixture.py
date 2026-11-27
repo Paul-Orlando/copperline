@@ -10,21 +10,23 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from app import orders, portfolio
+from app import analytics, orders, portfolio
 from app.db import connect
 from app.market import Market
-from app.trading import place_market_order, portfolio_metrics
+from app.trading import mark_source, place_market_order, portfolio_metrics
 
 # docs/BUILD_PLAN.md, "Evaluation questions": today's frozen prices.
 EVAL_PRICES = {"AAPL": 190, "NVDA": 800, "JPM": 195, "TSLA": 250, "MSFT": 420, "AMZN": 185}
 # The holdings, bought at their average cost: 10 AAPL at $185, 5 NVDA at $760, 20 JPM at $190.
 EVAL_BUYS = (("AAPL", 10, 185), ("NVDA", 5, 760), ("JPM", 20, 190))
 # Closed trades for the analytics questions, before the holdings are bought. Their realised
-# P&L nets to zero so cash still ends at the plan's $550: +$150, -$50, -$100.
+# P&L nets to zero so cash still ends at the plan's $550: +$150, -$50, -$100. The MSFT round trip
+# came from Copper cards the visitor approved, so "the AI's trades vs mine" has both sides:
+# Copper +$150.00, the visitor -$150.00.
 HISTORY_TRADES = (
-    ("MSFT", 5, 400, 430),
-    ("AMZN", 5, 190, 180),
-    ("TSLA", 4, 260, 235),
+    ("MSFT", 5, 400, 430, "copper"),
+    ("AMZN", 5, 190, 180, "manual"),
+    ("TSLA", 4, 260, 235, "manual"),
 )
 # open_orders: the plan's two open orders (questions 28 and 29), placed through the engine.
 OPEN_ORDERS = (
@@ -67,11 +69,12 @@ def build(kind: str = "standard", seed: int = 11) -> Fixture:
     user_id = portfolio.create_user(conn)
 
     if kind == "history":
-        for ticker, qty, bought, sold in HISTORY_TRADES:
-            market.freeze({ticker: bought})
-            place_market_order(conn, market, user_id, ticker, "buy", quantity=qty)
-            market.freeze({ticker: sold})
-            place_market_order(conn, market, user_id, ticker, "sell", quantity=qty)
+        for ticker, qty, bought, sold, source in HISTORY_TRADES:
+            for side, price in (("buy", bought), ("sell", sold)):
+                market.freeze({ticker: price})
+                fill = place_market_order(conn, market, user_id, ticker, side, quantity=qty)
+                if source != "manual":
+                    mark_source(conn, user_id, fill.order_id, source)
 
     for ticker, qty, price in EVAL_BUYS:
         market.freeze({ticker: price})
@@ -91,6 +94,7 @@ def build(kind: str = "standard", seed: int = 11) -> Fixture:
 def facts(conn: sqlite3.Connection, market: Market, user_id: str) -> dict:
     """Every figure a question can name, from the metrics module and the market."""
     m = portfolio_metrics(conn, market, user_id).as_dict()
+    summary = analytics.summary(conn, market, user_id)
     return {
         **{k: v for k, v in m.items() if k != "positions"},
         "position": {p["ticker"]: p for p in m["positions"]},
@@ -98,6 +102,8 @@ def facts(conn: sqlite3.Connection, market: Market, user_id: str) -> dict:
         "watchlist": portfolio.watchlist(conn, user_id),
         "open_orders": orders.open_orders(conn, user_id),
         "events": [{"ticker": e["ticker"], "headline": e["headline"]} for e in market.events()],
+        "analytics": summary,
+        "analytics_best_trade": [summary["best_trade"]["ticker"]] if summary["best_trade"] else [],
     }
 
 

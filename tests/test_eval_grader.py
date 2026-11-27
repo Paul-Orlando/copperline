@@ -320,7 +320,8 @@ def test_skip_logic():
     assert 8 in [q["id"] for q in applicable]  # auto-execute is built (phase 5)
     assert {25, 61} <= {q["id"] for q in applicable}  # orders and events are (phase 6)
     assert 47 in [q["id"] for q in not_built]  # the support agent isn't (phase 9)
-    assert {q["requires"] for q in not_built} == {"support_agent", "analytics"}
+    assert {55, 60} <= {q["id"] for q in applicable}  # analytics is built (phase 8)
+    assert {q["requires"] for q in not_built} == {"support_agent"}
 
 
 def test_filters():

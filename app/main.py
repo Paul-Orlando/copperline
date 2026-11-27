@@ -18,6 +18,7 @@ from app.api import router as api_router
 from app.copper_api import router as copper_router
 from app.db import connect
 from app.market import MARKET, TICK_SECONDS, Market
+from app.ops import router as ops_router
 from app.security import SecurityHeadersMiddleware
 from app.sessions import GuestCookieMiddleware
 from app.settings import Settings, get_settings
@@ -94,6 +95,7 @@ def health(settings: Annotated[Settings, Depends(get_settings)]) -> JSONResponse
 
 app.include_router(api_router)
 app.include_router(copper_router)
+app.include_router(ops_router)
 
 # Mounted last so /api routes take priority.
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

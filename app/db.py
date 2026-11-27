@@ -1,4 +1,6 @@
-"""SQLite storage. Every table has a user_id and every query filters by it."""
+"""SQLite storage. Every table has a user_id and every query filters by it, except two
+count-only tables for the owner's Operations view (limit_hits, ops_attempts), which hold no
+visitor data."""
 
 import sqlite3
 import threading
@@ -124,6 +126,20 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, delivered);
+-- Limits reached (Copper messages, the per-address backstop, trades an hour), for the
+-- Operations view's totals. No user_id: only counts are ever shown.
+CREATE TABLE IF NOT EXISTS limit_hits (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+-- Passcode tries for the Operations view, per keyed hash of the address (5 an hour).
+CREATE TABLE IF NOT EXISTS ops_attempts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    address    TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ops_attempts_address ON ops_attempts (address, created_at);
 """
 
 # Columns added after a table was first created: (table, column, definition).
@@ -135,7 +151,17 @@ MIGRATIONS = (
     ("orders", "stop_price", "REAL"),
     ("orders", "triggered", "INTEGER NOT NULL DEFAULT 0"),
     ("orders", "updated_at", "TEXT"),
+    # Who started an order: "manual" (the visitor), "copper" (a card the visitor approved) or
+    # "auto" (auto-execute). A limit or stop order keeps the source of whoever placed it.
+    ("orders", "source", "TEXT NOT NULL DEFAULT 'manual'"),
+    ("users", "reset_at", "TEXT"),
 )
+
+
+def record_limit_hit(conn: sqlite3.Connection, kind: str) -> None:
+    """Count a limit reached (for the Operations view; nothing about the visitor is kept)."""
+    conn.execute("INSERT INTO limit_hits (kind, created_at) VALUES (?, ?)", (kind, now_iso()))
+
 
 _initialised: set[str] = set()
 _init_lock = threading.Lock()

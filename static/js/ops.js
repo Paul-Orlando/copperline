@@ -1,0 +1,117 @@
+// The owner's Operations view: a passcode form, then totals across all visitors. Every figure
+// comes from the server; text is set with textContent only.
+
+import { getJSON, postJSON } from "./api.js";
+import { money } from "./format.js";
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function card(title, rows) {
+  const section = el("section", "panel ops-card");
+  const id = `ops-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+  section.setAttribute("aria-labelledby", id);
+  const heading = el("h2", "panel-title", title);
+  heading.id = id;
+  const list = el("dl", "ops-figures");
+  for (const [label, value] of rows) {
+    const div = el("div");
+    div.append(el("dt", "", label), el("dd", "num", String(value)));
+    list.append(div);
+  }
+  section.append(heading, list);
+  return section;
+}
+
+const usd = (v) => `$${Number(v).toFixed(4)}`;
+
+function render(t) {
+  const h = t.ai_health;
+  const c = t.cost;
+  const cards = [
+    card("Visitors", [
+      ["Total", t.visitors.total],
+      ["New in the last 24 hours", t.visitors.new_last_24h],
+    ]),
+    card("Activity", [
+      ["Copper messages", t.copper_messages.total],
+      ["Copper messages, last 24 hours", t.copper_messages.last_24h],
+      ["Trades filled", t.trades.total],
+      ["Trades filled, last 24 hours", t.trades.last_24h],
+    ]),
+    card("Order cards", [
+      ["Proposed", t.cards.proposed],
+      ["Approved by visitors", t.cards.approved],
+      ["Auto-executed", t.cards.auto_executed],
+      ["Declined", t.cards.declined],
+      ["Not carried out", t.cards.failed],
+    ]),
+    card("AI health", [
+      ["AI replies", h.replies],
+      ["Average reply time", `${h.average_seconds.toFixed(2)} s`],
+      ["95th-percentile reply time", `${h.p95_seconds.toFixed(2)} s`],
+      ["Failed calls", h.failed_calls],
+      ["Grounding retries", h.grounding_retries],
+      ["Malformed-reply retries", h.json_retries],
+      ["Figures withheld", h.withheld_figures],
+      ["Fallback replies", h.fallback_replies],
+    ]),
+    card("Limits reached", [
+      ["Copper messages (per visitor)", t.limits_reached.copper_visitor],
+      ["Copper messages (per address)", t.limits_reached.copper_address],
+      ["Trades an hour", t.limits_reached.trades],
+    ]),
+    card("Estimated AI cost", [
+      ["Monthly cap", money(c.monthly_cap_usd)],
+      ["Daily budget", usd(c.daily_budget_usd)],
+      ["Month to date", usd(c.month_to_date_usd)],
+      ["Month to date, share of cap", c.month_to_date_pct_of_cap === null ? "—" : `${c.month_to_date_pct_of_cap.toFixed(2)}%`],
+      ...c.last_7_days.map((d) => [d.date, `${usd(d.cost_usd)}${d.cost_usd > c.daily_budget_usd ? " (over the daily budget)" : ""}`]),
+    ]),
+  ];
+  const note = el("p", "small muted ops-note", `Totals only, generated ${t.generated_at}. ${c.estimate_note}`);
+  $("ops-summary").replaceChildren(...cards, note);
+  $("ops-summary").hidden = false;
+  $("ops-login").hidden = true;
+  $("ops-logout").hidden = false;
+}
+
+async function load() {
+  const res = await getJSON("/api/ops/summary");
+  if (res.ok) render(res.data);
+  return res.ok;
+}
+
+async function login(event) {
+  event.preventDefault();
+  const message = $("ops-message");
+  const res = await postJSON("/api/ops/login", { passcode: $("ops-passcode").value });
+  $("ops-passcode").value = "";
+  if (!res.ok) {
+    message.textContent = res.error;
+    message.classList.add("error");
+    $("ops-passcode").focus();
+    return;
+  }
+  message.textContent = "";
+  await load();
+  $("ops-main").focus();
+}
+
+async function logout() {
+  await postJSON("/api/ops/logout");
+  $("ops-summary").hidden = true;
+  $("ops-login").hidden = false;
+  $("ops-logout").hidden = true;
+  $("ops-passcode").focus();
+}
+
+$("ops-form").addEventListener("submit", login);
+$("ops-logout").addEventListener("click", logout);
+load();

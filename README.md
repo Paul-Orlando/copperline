@@ -47,6 +47,21 @@ Screenshots (night and day mode): desktop [night](docs/screenshots/desktop-dark.
 - **Server settings:** prices are shared by every visitor, so speed is set on the server: `SIM_SPEED` (default 1; 5 runs five times as fast, events included) and `EVENT_INTERVAL_MINUTES` (default 3; 0 turns events off).
 - **Limits:** 40 trades an hour per visitor. Placing a limit or stop order counts as a trade. The count survives Reset.
 
+## Analytics and operations
+
+- **My performance** (Analytics, every visitor):
+  - **Performance:** portfolio value over time, rebuilt from your fills and the simulated price history, against "Benchmark: VOO, simulated". Ranges 1H, 6H, 1D and All, within the available history.
+  - **Allocation:** a donut and table by holding or sector, with your cash share and a concentration level (Low, Moderate or High, with the rule shown).
+  - **P&L:** realised and unrealised, best and worst positions, and P&L by ticker.
+  - **Trading stats:** win rate, average gain and loss, largest drawdown and trades per day.
+  - **Trade history:** where each fill came from (You, Copper approved, Copper auto-executed, or a limit or stop order), with filters and a CSV export.
+  - **You vs the AI:** Copper's trades against yours, plus card approval and decline rates.
+
+  Every figure is worked out by the metrics module on the server: nothing is computed in the browser or by the model. Every chart has a data table or text alternative, and Copper is given the same summary.
+- **Operations view** (owner only, `/ops`): off unless `OPS_PASSCODE` is set (it returns 404 without it).
+  - **Access:** enter the passcode in the form; there are 5 tries per network an hour, and a session lasts 2 hours.
+  - **Totals only, never a visitor's portfolio:** visitors, Copper messages, trades and order cards; AI health (reply times, failed calls, grounding retries, withheld figures, fallback use); limits reached; and estimated AI cost per day against `OPENROUTER_MONTHLY_CAP` (default $5).
+
 ## Known gaps
 
 Simplifications chosen for the demo:

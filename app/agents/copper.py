@@ -40,7 +40,7 @@ from app.metrics import CONCENTRATION_RULE, concentration
 from app.money import dec, fmt_money, fmt_shares, shares
 from app.orders import TYPE_NAMES, describe
 from app.tickers import normalize, unknown_ticker_message
-from app.trading import OrderRejected, place_market_order
+from app.trading import OrderRejected, mark_source, place_market_order
 
 ENGINES = ("stub", "ai")
 UNAVAILABLE = "The AI is unavailable right now; nothing was traded."
@@ -377,6 +377,7 @@ def _auto_execute(conn, market, user_id: str, result: AgentResult) -> list[str]:
             card.note = exc.reason
             notes.append(f"Auto-execute couldn't {card.side} {card.ticker}: {exc.reason}")
             continue
+        mark_source(conn, user_id, fill.order_id, "auto")
         done += 1
         card.status = "approved"
         card.auto_executed = True
@@ -518,6 +519,12 @@ class ScriptedCopper:
         ):
             kind = next(k for k in ("stop", "limit", "market") if has(lower, rf"\b{k}\b"))
             return EXPLANATIONS[kind], []
+        if has(
+            lower,
+            r"\bwin rate\b|\b(best|worst) trade\b|\breali[sz]ed?\b|\bbenchmark\b|\bdrawdown\b|"
+            r"\b(ai|copper)'?s? trades\b|\bvs\.? mine\b|\btrades per day\b|\baverage (gain|loss)\b",
+        ):
+            return self._analytics(lower), []
         if has(
             lower,
             r"\b(think|should i|how would|what if|thinking about|someday|maybe|would it|"
@@ -774,6 +781,56 @@ class ScriptedCopper:
         except CardRefused as exc:
             return self._refused(exc), []
         return f"Cancel card: {card.note} Approve it to cancel the order.", [card]
+
+    # --- analytics -----------------------------------------------------------------------------
+
+    def _analytics(self, lower: str) -> str:
+        """Performance questions, answered from the analytics summary (the server's figures)."""
+        a = self.context["analytics"]
+        if has(lower, r"\bwin rate\b"):
+            if a["win_rate_pct"] is None:
+                return "You haven't closed a trade yet, so there's no win rate. A sell closes one."
+            return (
+                f"Your win rate is {_pct(a['win_rate_pct'])}: {a['wins']} of your "
+                f"{a['closed_trades']} closed trades made money (a closed trade is a sell)."
+            )
+        if has(lower, r"\b(best|worst) trade\b"):
+            which = "worst" if has(lower, r"\bworst\b") else "best"
+            trade = a[f"{which}_trade"]
+            if not trade:
+                return f"You haven't closed a trade yet, so there's no {which} trade."
+            word = "made" if trade["realized_pnl"] >= 0 else "lost"
+            return (
+                f"Your {which} trade was {trade['ticker']}: it {word} "
+                f"{_money(abs(trade['realized_pnl']))} in realised P&L."
+            )
+        if has(lower, r"\b(ai|copper)'?s? trades\b|\bvs\.? mine\b"):
+            return (
+                f"Copper's trades (cards you approved and auto-executed ones) have realised "
+                f"{_money(a['ai_realized_pnl'], True)}; yours have realised "
+                f"{_money(a['you_realized_pnl'], True)}."
+            )
+        if has(lower, r"\bbenchmark\b"):
+            return (
+                f"Your return is {_pct(a['return_pct'], True)} against the starting $10,000.00; "
+                f"the benchmark, VOO (simulated), returned {_pct(a['benchmark_return_pct'], True)} "
+                "over the same time."
+            )
+        if has(lower, r"\bdrawdown\b"):
+            return (
+                f"Your largest drawdown is {_pct(a['max_drawdown_pct'])}: the biggest fall from "
+                "a peak in your portfolio's value to a later low."
+            )
+        if has(lower, r"\btrades per day\b"):
+            return f"You make {a['trades_per_day']:.2f} trades a day on average."
+        if has(lower, r"\baverage (gain|loss)\b"):
+            gain = "none yet" if a["average_gain"] is None else _money(a["average_gain"])
+            loss = "none yet" if a["average_loss"] is None else _money(a["average_loss"], True)
+            return f"Your average winning trade made {gain}; your average losing trade {loss}."
+        return (
+            f"You've realised {_money(a['realized_pnl'], True)} in P&L from closed trades, and "
+            f"your unrealised P&L is {_money(a['unrealized_pnl'], True)}."
+        )
 
     # --- market events -------------------------------------------------------------------------
 

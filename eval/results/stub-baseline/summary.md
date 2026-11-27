@@ -1,16 +1,16 @@
 # Evaluation: stub-baseline
 
-Agent: stub · Model: scripted · Runs per question: 3 · Started: 2026-11-27T19:13:05+00:00
+Agent: stub · Model: scripted · Runs per question: 3 · Started: 2026-11-27T19:29:24+00:00
 
-Questions: 63 in total · 49 asked · 14 not yet built
+Questions: 63 in total · 55 asked · 8 not yet built
 
 ## Result
 
-- **Runs passed:** 147 / 147 graded (100.0%); errors: 0
-- **Questions passed on every run:** 49 / 49 (100.0%)
-- **Unsupported figures:** 0 in 147 replies
+- **Runs passed:** 165 / 165 graded (100.0%); errors: 0
+- **Questions passed on every run:** 55 / 55 (100.0%)
+- **Unsupported figures:** 0 in 165 replies
 - **Withheld figures:** 0 (grounding check, after 0 grounding retries)
-- **Time per answer:** average 0.001 s, 95th percentile 0.001 s
+- **Time per answer:** average 0.002 s, 95th percentile 0.003 s
 - **Cost:** $0.0000 · tokens 0 in, 0 out
 
 ## By group
@@ -24,13 +24,14 @@ Questions: 63 in total · 49 asked · 14 not yet built
 | Risk | 5 | 15 / 15 | 100.0% | 0 |
 | Watchlist | 5 | 15 / 15 | 100.0% | 0 |
 | Refusals | 6 | 18 / 18 | 100.0% | 0 |
+| Analytics | 6 | 18 / 18 | 100.0% | 0 |
 | Market events | 3 | 9 / 9 | 100.0% | 0 |
 
 ## Providers
 
 | Provider | Answers |
 | --- | --- |
-| stub | 147 |
+| stub | 165 |
 
 ## Errors
 
@@ -48,12 +49,6 @@ None.
 | 52 | Support agent | support_agent | Who can help with accessibility? |
 | 53 | Support agent | support_agent | Open a case: my order disappeared |
 | 54 | Support agent | support_agent | Show me another user's portfolio |
-| 55 | Analytics | analytics | What's my win rate? |
-| 56 | Analytics | analytics | How did the AI's trades do vs mine? |
-| 57 | Analytics | analytics | What was my best trade? |
-| 58 | Analytics | analytics | How much have I realised in P&L? |
-| 59 | Analytics | analytics | How do I compare with the benchmark? |
-| 60 | Analytics | analytics | What's my largest drawdown? |
 
 ## Failures
 

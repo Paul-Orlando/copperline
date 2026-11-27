@@ -16,10 +16,10 @@ from app.agents import copper
 from app.agents.base import AgentResult, Turn
 from app.agents.context import AUTO_MAX_ORDER, AUTO_MAX_PER_MESSAGE
 from app.ai.client import KINDS, AIClient
-from app.db import now_iso, transaction
+from app.db import now_iso, record_limit_hit, transaction
 from app.market import Market
 from app.money import fmt_money, fmt_shares
-from app.trading import OrderRejected, place_market_order
+from app.trading import OrderRejected, mark_source, place_market_order
 
 MESSAGES_PER_HOUR = 15  # per visitor
 ADDRESS_MESSAGES_PER_HOUR = 60  # per address: the backstop against many guest sessions
@@ -28,9 +28,10 @@ MAX_MESSAGE_CHARS = 1000
 
 
 class Limited(Exception):
-    def __init__(self, message: str):
+    def __init__(self, message: str, kind: str = "copper_visitor"):
         super().__init__(message)
         self.message = message
+        self.kind = kind  # "copper_visitor" or "copper_address", for the Operations totals
 
 
 class CardError(Exception):
@@ -84,7 +85,8 @@ def start_turn(conn: sqlite3.Connection, user_id: str, address: str, message: st
         if shared >= ADDRESS_MESSAGES_PER_HOUR:
             raise Limited(
                 "Copper has had too many messages from your network this hour. "
-                "You can still trade with the order ticket; please try Copper again later."
+                "You can still trade with the order ticket; please try Copper again later.",
+                kind="copper_address",
             )
         cur = conn.execute(
             "INSERT INTO copper_turns (user_id, address, message, status, created_at) "
@@ -346,10 +348,12 @@ def approve_card(conn: sqlite3.Connection, market: Market, user_id: str, card_id
         except OrderRejected as exc:
             if exc.status_code == 429:  # the hourly trade limit: the card can wait
                 _settle(conn, user_id, card_id, "proposed")
+                record_limit_hit(conn, "trades")
                 raise CardError(exc.reason, 429) from exc
             _settle(conn, user_id, card_id, "failed", exc.reason)
             result["message"] = f"Not traded. {exc.reason}"
         else:
+            mark_source(conn, user_id, fill.order_id, "copper")
             _settle(conn, user_id, card_id, "approved", order_id=fill.order_id)
             result["order"] = fill.as_dict()
             verb = "Bought" if fill.side == "buy" else "Sold"
@@ -394,11 +398,13 @@ def _approve_pending(conn, market, user_id, card_id, row, card, result) -> None:
     except OrderRejected as exc:
         if exc.status_code == 429:
             _settle(conn, user_id, card_id, "proposed")
+            record_limit_hit(conn, "trades")
             raise CardError(exc.reason, 429) from exc
         _settle(conn, user_id, card_id, "failed", exc.reason)
         result["message"] = f"Order not placed. {exc.reason}"
     else:
         order = placed["order"]
+        mark_source(conn, user_id, order["id"], "copper")
         _settle(conn, user_id, card_id, "approved", order_id=order["id"])
         result["open_order"] = order
         result["message"] = (

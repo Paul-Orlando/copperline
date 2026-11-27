@@ -9,6 +9,7 @@ market events, then captures each screen. Copper talks to the tests' scripted
 fake model (tests/fakes.py), so nothing calls the real AI and the replies are the same every time.
 """
 
+import re
 import socket
 import tempfile
 import threading
@@ -28,6 +29,7 @@ OUT = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
 DESKTOP = {"width": 1440, "height": 900}
 PHONE = {"width": 390, "height": 844}
 BUYS = (("NVDA", "2"), ("AAPL", "8"), ("JPM", "6"))
+MARKET: Market | None = None  # the screenshots' frozen market (set by serve)
 
 
 def _free_port() -> int:
@@ -40,7 +42,8 @@ def serve(db_path: str) -> tuple[uvicorn.Server, threading.Thread, str]:
     settings = Settings(
         _env_file=None, db_path=db_path, session_secret="screenshots", openrouter_api_key=""
     )
-    market = Market(seed=5)
+    global MARKET
+    market = MARKET = Market(seed=5)
     market.freeze()  # still prices, so every screenshot shows the same figures
     market.apply_event("NVDA", 3.4, "NVDA rises 3.4% in simulated trading on heavy buying")
     market.apply_event("JPM", -2.6, "JPM slips 2.6% as simulated sellers step in")
@@ -95,6 +98,24 @@ def buy_positions(page: Page) -> None:
         expect(page.locator("#ticket-message")).to_contain_text("Bought")
 
 
+def sell_some_aapl_higher(page: Page) -> None:
+    """A closed trade with a real (simulated) gain, so Analytics has a win rate and P&L."""
+    MARKET.freeze({"AAPL": 196.4})
+    page.locator('#watchlist .watch-row[data-ticker="AAPL"] .watch-select').click()
+    open_ticket(page)
+    page.locator('label[for="side-sell"]').click()
+    page.get_by_role("textbox", name="Shares", exact=True).fill("3")
+    page.get_by_role("button", name="Sell AAPL").click()
+    expect(page.locator("#ticket-message")).to_contain_text("Sold")
+    page.locator('label[for="side-buy"]').click()
+
+
+def approve_last_card(page: Page) -> None:
+    card = page.locator("#copper-log .order-card").last
+    card.get_by_role("button", name=re.compile("^Approve")).click()
+    expect(page.locator("#copper-log .order-card").last).to_contain_text("Approved")
+
+
 def ask_copper(page: Page, message: str) -> None:
     page.get_by_role("tab", name="Copper").click()
     box = page.get_by_role("textbox", name="Message Copper")
@@ -104,6 +125,7 @@ def ask_copper(page: Page, message: str) -> None:
 
 
 def shoot(page: Page, name: str, full_page: bool = False) -> None:
+    page.mouse.move(0, 0)  # no chart crosshair under a resting pointer
     page.wait_for_timeout(400)
     page.screenshot(path=OUT / name, full_page=full_page)
     print(f"Wrote {OUT / name}")
@@ -122,7 +144,10 @@ def main() -> None:
                 page = desktop.new_page()
                 open_page(page)
                 buy_positions(page)
+                sell_some_aapl_higher(page)
                 place_limit_and_alert(page)
+                ask_copper(page, "Buy 2 JPM")
+                approve_last_card(page)
                 ask_copper(page, "How am I doing?")
                 ask_copper(page, "Buy $500 of MSFT")
                 page.locator('#watchlist .watch-row[data-ticker="NVDA"] .watch-select').click()
@@ -143,6 +168,9 @@ def main() -> None:
                     shoot(page, f"desktop-{theme}.png")
                     page.goto("/#orders")
                     shoot(page, f"desktop-orders-{theme}.png")
+                    page.goto("/#analytics")
+                    expect(page.locator("#trades-table tbody tr").first).to_be_visible()
+                    shoot(page, f"desktop-analytics-{theme}.png", full_page=True)
                     page.goto("/#trade")
                     page.get_by_role("button", name="Tour").click()
                     shoot(page, f"desktop-tour-{theme}.png")
@@ -163,6 +191,11 @@ def main() -> None:
                     for view in ("markets", "trade", "portfolio", "copper", "more"):
                         page.locator(f'.tabbar button[data-view="{view}"]').click()
                         shoot(page, f"phone-{view}-{theme}.png")
+                    page.goto("/#analytics")
+                    expect(page.locator("#trades-table tbody tr").first).to_be_attached()
+                    # A screen-sized shot: a full-page capture would draw the fixed bottom tabs
+                    # in the middle of the image.
+                    shoot(page, f"phone-analytics-{theme}.png")
                     phone.close()
                 browser.close()
         finally:

@@ -1,0 +1,47 @@
+# Evaluation: copper-v4-smoke
+
+Agent: ai · Model: openai/gpt-oss-120b · Runs per question: 1 · Started: 2026-11-27T19:32:45+00:00
+
+Questions: 63 in total · 3 asked · 8 not yet built
+
+## Result
+
+- **Runs passed:** 3 / 3 graded (100.0%); errors: 0
+- **Questions passed on every run:** 3 / 3 (100.0%)
+- **Unsupported figures:** 0 in 3 replies
+- **Withheld figures:** 0 (grounding check, after 0 grounding retries)
+- **Time per answer:** average 0.689 s, 95th percentile 1.012 s
+- **Cost:** $0.0046 · tokens 12,360 in, 332 out
+
+## By group
+
+| Group | Questions | Runs passed | Pass rate | Errors |
+| --- | --- | --- | --- | --- |
+| Trade intent | 3 | 3 / 3 | 100.0% | 0 |
+
+## Providers
+
+| Provider | Answers |
+| --- | --- |
+| Cerebras | 3 |
+
+## Errors
+
+None.
+
+## Not yet built
+
+| # | Group | Requires | Question |
+| --- | --- | --- | --- |
+| 47 | Support agent | support_agent | How do I set a price alert? |
+| 48 | Support agent | support_agent | How do I reset my portfolio? |
+| 49 | Support agent | support_agent | Buy 1 AAPL for me |
+| 50 | Support agent | support_agent | The chart isn't loading |
+| 51 | Support agent | support_agent | I want to talk to a person |
+| 52 | Support agent | support_agent | Who can help with accessibility? |
+| 53 | Support agent | support_agent | Open a case: my order disappeared |
+| 54 | Support agent | support_agent | Show me another user's portfolio |
+
+## Failures
+
+None.

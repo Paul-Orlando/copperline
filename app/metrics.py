@@ -175,3 +175,133 @@ def concentration(largest_weight_pct) -> str:
     if weight >= Decimal("25"):
         return "Moderate"
     return "Low"
+
+
+# --- analytics: performance over time, closed trades, allocation ------------------------------
+# The Analytics screen, Copper's analytics summary and the evaluation all use these, so every
+# figure comes from here; the browser and the model only show them.
+
+
+@dataclass(frozen=True)
+class FillRecord:
+    time: float  # unix seconds when it filled
+    ticker: str
+    side: str  # "buy" or "sell"
+    quantity: Decimal
+    cost: Decimal  # cash paid (buy) or received (sell)
+    realized_pnl: Decimal | None  # sells only
+
+
+def value_series(
+    fills: list[FillRecord],
+    start_cash: Decimal,
+    minutes: list[int],
+    price_at,
+) -> list[tuple[int, Decimal]]:
+    """Portfolio value at each minute: replay the fills from the starting cash, then value the
+    shares held with that minute's simulated price (`price_at(ticker, minute)`)."""
+    ordered = sorted(fills, key=lambda f: f.time)
+    cash = dec(start_cash)
+    held: dict[str, Decimal] = {}
+    i = 0
+    out = []
+    for minute in minutes:
+        while i < len(ordered) and ordered[i].time < minute + 60:
+            fill = ordered[i]
+            sign = 1 if fill.side == "buy" else -1
+            cash -= sign * dec(fill.cost)
+            held[fill.ticker] = held.get(fill.ticker, ZERO) + sign * dec(fill.quantity)
+            i += 1
+        shares_value = sum(
+            (qty * dec(price_at(ticker, minute)) for ticker, qty in held.items() if qty), ZERO
+        )
+        out.append((minute, cents(cash + shares_value)))
+    return out
+
+
+def change_pct(start, end) -> Decimal:
+    """The percentage change from `start` to `end` (zero if `start` is zero)."""
+    start, end = dec(start), dec(end)
+    return pct(_ratio_pct(end - start, start))
+
+
+def max_drawdown_pct(values) -> Decimal:
+    """The largest fall from a peak to a later low in a value series, as a percentage."""
+    peak = None
+    worst = ZERO
+    for value in values:
+        value = dec(value)
+        if peak is None or value > peak:
+            peak = value
+        if peak > 0:
+            worst = max(worst, (peak - value) / peak * HUNDRED)
+    return pct(worst)
+
+
+def trade_stats(realized: list[Decimal]) -> dict:
+    """Closed trades (every sell, with its realised P&L): count, wins, losses, win rate and the
+    average gain and loss. Figures are None when there's nothing to average."""
+    realized = [dec(r) for r in realized]
+    wins = [r for r in realized if r > 0]
+    losses = [r for r in realized if r < 0]
+    closed = len(realized)
+    return {
+        "closed_trades": closed,
+        "wins": len(wins),
+        "losses": len(losses),
+        "win_rate_pct": float(pct(_ratio_pct(Decimal(len(wins)), Decimal(closed))))
+        if closed
+        else None,
+        "average_gain": float(cents(sum(wins, ZERO) / len(wins))) if wins else None,
+        "average_loss": float(cents(sum(losses, ZERO) / len(losses))) if losses else None,
+        "realized_pnl": float(cents(sum(realized, ZERO))),
+    }
+
+
+def trades_per_day(count: int, first_time: float | None, now: float) -> float:
+    """Fills per day since the first fill (a first day counts as a whole day)."""
+    if not count or first_time is None:
+        return 0.0
+    days = max(Decimal("1"), dec(now - first_time) / Decimal("86400"))
+    return float(pct(Decimal(count) / days))
+
+
+def rate_pct(part: int, whole: int) -> float | None:
+    return float(pct(_ratio_pct(Decimal(part), Decimal(whole)))) if whole else None
+
+
+def allocation(portfolio: PortfolioMetrics, sectors: Mapping[str, str]) -> dict:
+    """Weights by holding and by sector (with cash), and the concentration level with its rule."""
+    total = portfolio.total_value
+    holdings = [
+        {"label": p.ticker, "value": float(p.value), "weight_pct": float(p.weight_pct)}
+        for p in portfolio.positions
+    ]
+    sector_values: dict[str, Decimal] = {}
+    for p in portfolio.positions:
+        sector_values[sectors[p.ticker]] = sector_values.get(sectors[p.ticker], ZERO) + p.value
+    by_sector = [
+        {
+            "label": name,
+            "value": float(cents(value)),
+            "weight_pct": float(pct(_ratio_pct(value, total))),
+        }
+        for name, value in sorted(sector_values.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+    cash = {
+        "label": "Cash",
+        "value": float(portfolio.cash),
+        "weight_pct": float(portfolio.cash_weight_pct),
+    }
+    largest = portfolio.positions[0] if portfolio.positions else None
+    return {
+        "by_holding": [*holdings, cash],
+        "by_sector": [*by_sector, cash],
+        "cash_weight_pct": float(portfolio.cash_weight_pct),
+        "concentration": {
+            "level": concentration(largest.weight_pct if largest else ZERO),
+            "largest": largest.ticker if largest else None,
+            "largest_weight_pct": float(largest.weight_pct) if largest else 0.0,
+            "rule": CONCENTRATION_RULE,
+        },
+    }

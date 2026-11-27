@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     sim_speed: float = Field(default=1.0, ge=0.1, le=50)
     # Minutes between random market events at speed 1; 0 turns them off.
     event_interval_minutes: float = Field(default=3.0, ge=0)
+    # The owner's Operations view: off (404) unless a passcode is set.
+    ops_passcode: str = ""
+    # Monthly AI budget in US dollars, for the Operations view's cost check.
+    openrouter_monthly_cap: float = Field(default=5.0, ge=0)
 
 
 @lru_cache

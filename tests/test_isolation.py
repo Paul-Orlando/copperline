@@ -110,8 +110,21 @@ def test_every_table_has_user_id(client, tmp_path):
         ]
         for table in tables:
             columns = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+            if table in COUNT_ONLY_TABLES:
+                # Owner-only counters: no visitor, no portfolio, only what's needed to count.
+                assert set(columns) == COUNT_ONLY_TABLES[table], table
+                continue
             assert "user_id" in columns, table
     assert set(tables) >= {"users", "positions", "orders", "watchlist"}
+    assert set(COUNT_ONLY_TABLES) <= set(tables)
+
+
+# Tables for the Operations view's totals that hold no visitor data at all (phase 8): which
+# limit was reached and when, and passcode tries per keyed hash of an address.
+COUNT_ONLY_TABLES = {
+    "limit_hits": {"id", "kind", "created_at"},
+    "ops_attempts": {"id", "address", "created_at"},
+}
 
 
 def test_reset_clears_only_that_visitor(make_client):

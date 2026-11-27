@@ -1,5 +1,6 @@
 // Copperline trade screen. Plain ES modules, no build step.
 
+import * as analytics from "./js/analytics.js";
 import { getJSON } from "./js/api.js";
 import * as chart from "./js/chart.js";
 import * as copper from "./js/copper.js";
@@ -69,6 +70,7 @@ async function boot() {
   orders.init();
   news.init();
   copper.init();
+  analytics.init();
   on("select", select);
   on("acknowledged", () => tour.startIfNew());
 
@@ -86,6 +88,8 @@ async function boot() {
     copper.load(),
   ]);
   select({ ticker: state.watchlist[0] || "AAPL" });
+  // Opened straight on #analytics: the page was set before Analytics was listening.
+  if (document.body.dataset.page === "analytics") analytics.load();
   connectStream();
 }
 

@@ -308,11 +308,122 @@
     </div>
   </section>
 
-  <section id="analytics-page" class="panel page page-analytics coming-soon" aria-labelledby="analytics-heading">
-    <h2 id="analytics-heading" class="panel-title page-title" tabindex="-1">Analytics <span class="soon-badge">Coming soon</span></h2>
-    <p>Your performance will live here: return against a benchmark, win rate, realised P&amp;L, your best and worst trades and the largest drawdown, all worked out by the server from your simulated trades.</p>
-    <p class="muted">Until then, the Positions table on the Trade screen shows each holding's value and unrealised P&amp;L, and Copper can answer questions about them.</p>
-    <a class="btn" href="#trade">Back to Trade</a>
+  <section id="analytics-page" class="panel page page-analytics" aria-labelledby="analytics-heading">
+    <div class="page-head">
+      <h2 id="analytics-heading" class="panel-title page-title" tabindex="-1">Analytics <span class="page-sub">My performance</span></h2>
+      <span class="sim-badge" title="Prices are simulated">SIM</span>
+    </div>
+    <p class="small muted page-intro">Worked out by the Copperline server from your simulated trades and simulated prices. Not investment advice.</p>
+    <div class="analytics-grid">
+      <section class="a-card a-performance" aria-labelledby="perf-heading">
+        <div class="a-head">
+          <h3 id="perf-heading">Performance</h3>
+          <div class="range-buttons" role="group" aria-label="Time range">
+            <button type="button" class="chip" data-range="1H" aria-pressed="false">1H</button>
+            <button type="button" class="chip" data-range="6H" aria-pressed="false">6H</button>
+            <button type="button" class="chip" data-range="1D" aria-pressed="true">1D</button>
+            <button type="button" class="chip" data-range="All" aria-pressed="false">All</button>
+          </div>
+        </div>
+        <dl id="perf-figures" class="a-figures"></dl>
+        <div id="perf-chart" class="perf-chart" role="img" aria-label="Performance chart"></div>
+        <p class="perf-legend small"><span class="key key-you" aria-hidden="true"></span> Your portfolio <span class="key key-bench" aria-hidden="true"></span> <span id="perf-bench-label">Benchmark: VOO, simulated</span> · change over the range</p>
+        <p id="perf-summary" class="small"></p>
+        <details class="a-data">
+          <summary>Show the data</summary>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Performance data">
+            <table id="perf-table" class="data-table">
+              <caption class="visually-hidden">Portfolio value and change against the benchmark</caption>
+              <thead><tr><th scope="col">Time</th><th scope="col" class="r">Value</th><th scope="col" class="r">Your change</th><th scope="col" class="r">Benchmark change</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section class="a-card a-allocation" aria-labelledby="alloc-heading">
+        <div class="a-head">
+          <h3 id="alloc-heading">Allocation</h3>
+          <div class="range-buttons" role="group" aria-label="Group the allocation">
+            <button type="button" class="chip" data-alloc="by_holding" aria-pressed="true">By holding</button>
+            <button type="button" class="chip" data-alloc="by_sector" aria-pressed="false">By sector</button>
+          </div>
+        </div>
+        <div class="alloc-body">
+          <svg id="alloc-donut" class="donut" viewBox="0 0 160 160" width="160" height="160" aria-hidden="true" focusable="false"></svg>
+          <table id="alloc-table" class="data-table alloc-table">
+            <caption class="visually-hidden">Share of total value</caption>
+            <thead><tr><th scope="col">Holding</th><th scope="col" class="r">Value</th><th scope="col" class="r">Share</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="alloc-concentration" class="alloc-concentration"></p>
+      </section>
+
+      <section class="a-card a-pnl" aria-labelledby="pnl-heading">
+        <h3 id="pnl-heading">P&amp;L</h3>
+        <dl id="pnl-figures" class="a-figures"></dl>
+        <table id="pnl-table" class="data-table" hidden>
+          <caption class="visually-hidden">P&amp;L by ticker</caption>
+          <thead><tr><th scope="col">Ticker</th><th scope="col" class="r">Realised</th><th scope="col" class="r">Unrealised</th><th scope="col" class="r">Total</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p id="pnl-empty" class="empty">No P&amp;L yet. Buy a stock on the Trade screen; its unrealised P&amp;L shows here, and selling turns it into realised P&amp;L.</p>
+      </section>
+
+      <section class="a-card a-stats" aria-labelledby="stats-heading">
+        <h3 id="stats-heading">Trading stats</h3>
+        <dl id="stats-figures" class="a-figures"></dl>
+        <p id="stats-rule" class="small muted"></p>
+      </section>
+
+      <section class="a-card a-ai" aria-labelledby="ai-heading">
+        <h3 id="ai-heading">You vs the AI</h3>
+        <table id="ai-table" class="data-table">
+          <caption class="visually-hidden">Your trades against Copper's</caption>
+          <thead><tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col" class="r">You</th><th scope="col" class="r">Copper</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <dl id="ai-cards" class="a-figures"></dl>
+        <p id="ai-rule" class="small muted"></p>
+      </section>
+
+      <section class="a-card a-trades" aria-labelledby="trades-heading">
+        <div class="a-head">
+          <h3 id="trades-heading">Trade history</h3>
+          <a id="trades-csv" class="btn btn-small" href="/api/analytics/trades.csv" download>Export CSV</a>
+        </div>
+        <form id="trades-filters" class="trade-filters" autocomplete="off">
+          <div>
+            <label for="filter-ticker" class="small-label">Ticker</label>
+            <select id="filter-ticker"><option value="">All tickers</option></select>
+          </div>
+          <div>
+            <label for="filter-side" class="small-label">Side</label>
+            <select id="filter-side"><option value="">Buys and sells</option><option value="buy">Buys</option><option value="sell">Sells</option></select>
+          </div>
+          <div>
+            <label for="filter-source" class="small-label">Source</label>
+            <select id="filter-source">
+              <option value="">Every source</option>
+              <option value="you">You</option>
+              <option value="copper">Copper (approved)</option>
+              <option value="auto">Copper (auto-executed)</option>
+              <option value="order">Limit or stop order</option>
+            </select>
+          </div>
+        </form>
+        <p id="trades-count" class="small muted" aria-live="polite"></p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Trade history table">
+          <table id="trades-table" class="data-table" hidden>
+            <caption class="visually-hidden">Every fill</caption>
+            <thead><tr><th scope="col">Time</th><th scope="col">Ticker</th><th scope="col">Side</th><th scope="col" class="r">Shares</th><th scope="col" class="r">Price</th><th scope="col" class="r">Realised P&amp;L</th><th scope="col">Source</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="trades-empty" class="empty">No trades yet. Every fill (from you, Copper, or a limit or stop order) shows here with where it came from.</p>
+      </section>
+    </div>
   </section>
 
   <section id="help-page" class="panel page page-help coming-soon" aria-labelledby="help-heading">
@@ -328,7 +439,7 @@
   <section id="more" class="panel more-panel phone-view" aria-labelledby="more-heading">
     <h2 id="more-heading" class="panel-title">More</h2>
     <ul class="more-list">
-      <li><a href="#analytics" class="more-link">Analytics <span class="soon-badge">Coming soon</span></a></li>
+      <li><a href="#analytics" class="more-link">Analytics <span class="more-hint">My performance</span></a></li>
       <li><a href="#help" class="more-link">Help &amp; support <span class="soon-badge">Coming soon</span></a></li>
     </ul>
     <div class="more-actions">

@@ -88,5 +88,17 @@ def reset(conn: sqlite3.Connection, user_id: str) -> None:
         conn.execute("DELETE FROM alerts WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM notifications WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM watchlist WHERE user_id = ?", (user_id,))
-        conn.execute("UPDATE users SET cash = ? WHERE user_id = ?", (float(STARTING_CASH), user_id))
+        # reset_at starts the performance history afresh (Analytics: "All").
+        conn.execute(
+            "UPDATE users SET cash = ?, reset_at = ? WHERE user_id = ?",
+            (float(STARTING_CASH), now_iso(), user_id),
+        )
         _add_default_watchlist(conn, user_id)
+
+
+def started_at(conn: sqlite3.Connection, user_id: str) -> str:
+    """When this visitor's current portfolio began: created, or last reset (ISO, UTC)."""
+    row = conn.execute(
+        "SELECT created_at, reset_at FROM users WHERE user_id = ?", (user_id,)
+    ).fetchone()
+    return row["reset_at"] or row["created_at"]

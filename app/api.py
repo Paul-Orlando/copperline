@@ -8,12 +8,12 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import orders, portfolio
+from app import analytics, orders, portfolio
 from app.agents.cards import CardRefused, trade_card
-from app.db import connect, get_db
+from app.db import connect, get_db, record_limit_hit
 from app.market import Market, get_market, price_events, sim_payload
 from app.money import cents, fmt_money
 from app.sessions import CurrentUser
@@ -234,6 +234,8 @@ def create_order(body: OrderIn, user_id: CurrentUser, conn: Db, market: MarketDe
             body.stop_price,
         )
     except OrderRejected as exc:
+        if exc.status_code == 429:
+            record_limit_hit(conn, "trades")
         return JSONResponse({"status": "rejected", "error": exc.reason}, exc.status_code)
     if placed["status"] == "filled":
         return {
@@ -285,6 +287,33 @@ def delete_alert(alert_id: int, user_id: CurrentUser, conn: Db) -> dict:
     except orders.NotFound as exc:
         raise HTTPException(exc.status_code, exc.message) from exc
     return {"message": "Alert deleted."}
+
+
+@router.get("/analytics")
+def get_analytics(
+    user_id: CurrentUser,
+    conn: Db,
+    market: MarketDep,
+    range_key: Annotated[str, Query(alias="range", pattern="^(1H|6H|1D|All)$")] = "1D",
+) -> dict:
+    """My performance: every figure from the metrics module (simulated prices)."""
+    return analytics.analytics(conn, market, user_id, range_key)
+
+
+@router.get("/analytics/trades.csv")
+def export_trades(
+    user_id: CurrentUser,
+    conn: Db,
+    ticker: Annotated[str | None, Query(max_length=12)] = None,
+    side: Annotated[str | None, Query(pattern="^(buy|sell)$")] = None,
+    source: Annotated[str | None, Query(pattern="^(you|copper|auto|order)$")] = None,
+) -> Response:
+    rows = analytics.filter_trades(analytics.trade_rows(conn, user_id), ticker, side, source)
+    return Response(
+        analytics.trades_csv(rows),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="copperline-trades.csv"'},
+    )
 
 
 @router.get("/me")

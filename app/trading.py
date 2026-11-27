@@ -181,6 +181,18 @@ def _record(conn, user_id, ticker, side, qty, amount, price, cost, realized, sta
     return cur.lastrowid
 
 
+SOURCES = ("manual", "copper", "auto")
+
+
+def mark_source(conn: sqlite3.Connection, user_id: str, order_id: int, source: str) -> None:
+    """Record who started an order: a card the visitor approved ("copper") or auto-execute."""
+    if source not in SOURCES:
+        raise ValueError(f"Unknown order source: {source}")
+    conn.execute(
+        "UPDATE orders SET source = ? WHERE id = ? AND user_id = ?", (source, order_id, user_id)
+    )
+
+
 def portfolio_metrics(conn: sqlite3.Connection, market: Market, user_id: str):
     return metrics.compute(load_holdings(conn, user_id), market.prices(), market.opens())
 

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Copperline · Operations</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script src="/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/ops.js"></script>
+</head>
+<body class="ops-body">
+  <a class="skip-link" href="#ops-main">Skip to main content</a>
+  <header class="site-header">
+    <p class="demo-strip" role="note">Owner only: totals across all visitors. No visitor's portfolio is shown here.</p>
+    <div class="topbar">
+      <h1 class="brand-heading"><span class="wordmark">Copperline</span> <span class="ops-sub">Operations</span></h1>
+      <button type="button" id="ops-logout" class="btn btn-quiet" hidden>Sign out</button>
+    </div>
+  </header>
+  <main id="ops-main" class="ops-main" tabindex="-1">
+    <section id="ops-login" class="panel ops-login" aria-labelledby="ops-login-heading">
+      <h2 id="ops-login-heading" class="panel-title">Enter the passcode</h2>
+      <form id="ops-form" autocomplete="off" novalidate>
+        <label for="ops-passcode" class="small-label">Passcode</label>
+        <div class="input-row">
+          <input id="ops-passcode" name="passcode" type="password" maxlength="200" aria-describedby="ops-message" required>
+          <button type="submit" class="btn btn-primary">Open</button>
+        </div>
+        <p id="ops-message" class="form-message" aria-live="polite"></p>
+      </form>
+      <p class="small muted">Five tries per network an hour. A session lasts two hours.</p>
+    </section>
+    <div id="ops-summary" class="ops-summary" hidden></div>
+  </main>
+</body>
+</html>

@@ -8,7 +8,7 @@ the model never calculates.
 import sqlite3
 from decimal import Decimal
 
-from app import orders, portfolio
+from app import analytics, orders, portfolio
 from app.agents.grounding import numbers_typed
 from app.market import Market
 from app.money import cents, dec
@@ -49,6 +49,8 @@ def copper_context(
         "alerts": [_alert(a) for a in orders.active_alerts(conn, user_id)],
         # Today's simulated market events (fictional headlines) for held and watchlist tickers.
         "market_events": [_event(e) for e in market.events(dict.fromkeys(held + watchlist))],
+        # The Analytics screen's figures (win rate, best trade, benchmark, drawdown, AI vs you).
+        "analytics": analytics.summary(conn, market, user_id),
         "tradeable_tickers": list(TICKERS),
         "ticker_names": {t: TICKERS[t].name for t in TICKERS},
         "rules": {

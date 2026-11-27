@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app import copper_turns
 from app.ai.client import AIClient, get_ai_client
 from app.copper_turns import CardError, Limited
-from app.db import get_db
+from app.db import get_db, record_limit_hit
 from app.market import Market, get_market
 from app.sessions import CurrentUser, session_secret
 from app.settings import Settings, get_settings
@@ -89,6 +89,7 @@ def post_message(
     try:
         turn = copper_turns.run_turn(conn, market, user_id, address, message, client)
     except Limited as exc:
+        record_limit_hit(conn, exc.kind)
         raise HTTPException(429, exc.message) from exc
     return {"turn": turn, "portfolio": _portfolio(conn, market, user_id)}
 
