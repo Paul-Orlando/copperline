@@ -16,6 +16,7 @@ dev = [
     "pytest>=8.3",
     "httpx>=0.27",
     "ruff>=0.6",
+    "playwright>=1.65.2",
 ]
 
 [tool.ruff]
@@ -27,3 +28,6 @@ select = ["E", "F", "I", "B", "UP", "W"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Browser tests need Chromium (`uv run playwright install chromium`); run them with -m browser.
+markers = ["browser: Playwright tests against a running app"]
+addopts = "-m 'not browser'"

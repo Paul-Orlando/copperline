@@ -1,7 +1,7 @@
-"""The tradeable tickers.
+"""The tradeable tickers: real US stocks and ETFs with their company names.
 
-Only these symbols can be priced, traded or watched; anything else is refused. Prices are
-simulated (labelled SIM everywhere), so only the symbol and sector are kept, no company names.
+Only these symbols can be priced, traded or watched; anything else is refused. The names are
+real, but every price is simulated and labelled SIM everywhere.
 """
 
 from dataclasses import dataclass
@@ -23,49 +23,52 @@ SECTOR_VOLATILITY = {
 @dataclass(frozen=True)
 class Ticker:
     symbol: str
+    name: str
     sector: str
     start_price: float
     volatility: float
 
 
-def _ticker(symbol: str, sector: str, start_price: float, volatility: float | None = None):
-    return Ticker(symbol, sector, start_price, volatility or SECTOR_VOLATILITY[sector])
+def _ticker(
+    symbol: str, name: str, sector: str, start_price: float, volatility: float | None = None
+) -> Ticker:
+    return Ticker(symbol, name, sector, start_price, volatility or SECTOR_VOLATILITY[sector])
 
 
 TICKERS: dict[str, Ticker] = {
     t.symbol: t
     for t in [
-        _ticker("AAPL", "Technology", 190.00),
-        _ticker("MSFT", "Technology", 420.00),
-        _ticker("NVDA", "Technology", 800.00, 0.50),
-        _ticker("AMD", "Technology", 160.00, 0.48),
-        _ticker("INTC", "Technology", 35.00),
-        _ticker("CRM", "Technology", 290.00),
-        _ticker("ORCL", "Technology", 140.00),
-        _ticker("GOOGL", "Communication", 175.00),
-        _ticker("META", "Communication", 500.00, 0.40),
-        _ticker("NFLX", "Communication", 650.00, 0.38),
-        _ticker("DIS", "Communication", 110.00),
-        _ticker("AMZN", "Consumer Discretionary", 185.00),
-        _ticker("TSLA", "Consumer Discretionary", 250.00, 0.55),
-        _ticker("NKE", "Consumer Discretionary", 95.00),
-        _ticker("F", "Consumer Discretionary", 12.00),
-        _ticker("JPM", "Financials", 195.00),
-        _ticker("BAC", "Financials", 40.00),
-        _ticker("V", "Financials", 280.00),
-        _ticker("MA", "Financials", 470.00),
-        _ticker("PYPL", "Financials", 65.00, 0.38),
-        _ticker("JNJ", "Health Care", 155.00),
-        _ticker("PFE", "Health Care", 28.00),
-        _ticker("UNH", "Health Care", 520.00),
-        _ticker("KO", "Consumer Staples", 62.00),
-        _ticker("PEP", "Consumer Staples", 170.00),
-        _ticker("WMT", "Consumer Staples", 68.00),
-        _ticker("COST", "Consumer Staples", 850.00),
-        _ticker("XOM", "Energy", 115.00),
-        _ticker("BA", "Industrials", 180.00),
-        _ticker("VOO", "ETF", 480.00),
-        _ticker("QQQ", "ETF", 440.00),
+        _ticker("AAPL", "Apple Inc.", "Technology", 190.00),
+        _ticker("MSFT", "Microsoft Corporation", "Technology", 420.00),
+        _ticker("NVDA", "NVIDIA Corporation", "Technology", 800.00, 0.50),
+        _ticker("AMD", "Advanced Micro Devices, Inc.", "Technology", 160.00, 0.48),
+        _ticker("INTC", "Intel Corporation", "Technology", 35.00),
+        _ticker("CRM", "Salesforce, Inc.", "Technology", 290.00),
+        _ticker("ORCL", "Oracle Corporation", "Technology", 140.00),
+        _ticker("GOOGL", "Alphabet Inc. Class A", "Communication", 175.00),
+        _ticker("META", "Meta Platforms, Inc.", "Communication", 500.00, 0.40),
+        _ticker("NFLX", "Netflix, Inc.", "Communication", 650.00, 0.38),
+        _ticker("DIS", "The Walt Disney Company", "Communication", 110.00),
+        _ticker("AMZN", "Amazon.com, Inc.", "Consumer Discretionary", 185.00),
+        _ticker("TSLA", "Tesla, Inc.", "Consumer Discretionary", 250.00, 0.55),
+        _ticker("NKE", "NIKE, Inc.", "Consumer Discretionary", 95.00),
+        _ticker("F", "Ford Motor Company", "Consumer Discretionary", 12.00),
+        _ticker("JPM", "JPMorgan Chase & Co.", "Financials", 195.00),
+        _ticker("BAC", "Bank of America Corporation", "Financials", 40.00),
+        _ticker("V", "Visa Inc.", "Financials", 280.00),
+        _ticker("MA", "Mastercard Incorporated", "Financials", 470.00),
+        _ticker("PYPL", "PayPal Holdings, Inc.", "Financials", 65.00, 0.38),
+        _ticker("JNJ", "Johnson & Johnson", "Health Care", 155.00),
+        _ticker("PFE", "Pfizer Inc.", "Health Care", 28.00),
+        _ticker("UNH", "UnitedHealth Group Incorporated", "Health Care", 520.00),
+        _ticker("KO", "The Coca-Cola Company", "Consumer Staples", 62.00),
+        _ticker("PEP", "PepsiCo, Inc.", "Consumer Staples", 170.00),
+        _ticker("WMT", "Walmart Inc.", "Consumer Staples", 68.00),
+        _ticker("COST", "Costco Wholesale Corporation", "Consumer Staples", 850.00),
+        _ticker("XOM", "Exxon Mobil Corporation", "Energy", 115.00),
+        _ticker("BA", "The Boeing Company", "Industrials", 180.00),
+        _ticker("VOO", "Vanguard S&P 500 ETF", "ETF", 480.00),
+        _ticker("QQQ", "Invesco QQQ Trust", "ETF", 440.00),
     ]
 }
 

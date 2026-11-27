@@ -15,7 +15,15 @@ uv sync
 uv run uvicorn app.main:app --reload
 ```
 
-Then open http://localhost:8000. Run the tests with `uv run pytest`.
+Then open http://localhost:8000.
+
+```sh
+uv run pytest                        # unit and API tests
+uv run playwright install chromium   # once
+uv run pytest -m browser             # browser tests of the trade screen
+```
+
+The evaluation harness is described in [eval/README.md](eval/README.md).
 
 ## Licence
 

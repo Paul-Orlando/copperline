@@ -35,6 +35,19 @@ def user_exists(conn: sqlite3.Connection, user_id: str) -> bool:
     return row is not None
 
 
+def acknowledged(conn: sqlite3.Connection, user_id: str) -> bool:
+    row = conn.execute("SELECT acknowledged_at FROM users WHERE user_id = ?", (user_id,)).fetchone()
+    return bool(row and row["acknowledged_at"])
+
+
+def acknowledge(conn: sqlite3.Connection, user_id: str) -> None:
+    """Remember that this visitor has read the first-visit demo notice."""
+    conn.execute(
+        "UPDATE users SET acknowledged_at = COALESCE(acknowledged_at, ?) WHERE user_id = ?",
+        (now_iso(), user_id),
+    )
+
+
 def load_holdings(conn: sqlite3.Connection, user_id: str) -> Holdings:
     cash = conn.execute("SELECT cash FROM users WHERE user_id = ?", (user_id,)).fetchone()["cash"]
     rows = conn.execute(

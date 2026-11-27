@@ -160,4 +160,26 @@ def _record(conn, user_id, ticker, side, qty, amount, price, cost, realized, sta
 
 
 def portfolio_metrics(conn: sqlite3.Connection, market: Market, user_id: str):
-    return metrics.compute(load_holdings(conn, user_id), market.prices())
+    return metrics.compute(load_holdings(conn, user_id), market.prices(), market.opens())
+
+
+def recent_fills(conn: sqlite3.Connection, user_id: str, limit: int = 100) -> list[dict]:
+    rows = conn.execute(
+        "SELECT id, ticker, side, quantity, price, cost, realized_pnl, created_at FROM orders "
+        "WHERE user_id = ? AND status = 'filled' ORDER BY id DESC LIMIT ?",
+        (user_id, limit),
+    ).fetchall()
+    return [
+        {
+            "id": r["id"],
+            "ticker": r["ticker"],
+            "side": r["side"],
+            "type": "market",
+            "quantity": r["quantity"],
+            "price": r["price"],
+            "total": r["cost"],
+            "realized_pnl": r["realized_pnl"],
+            "time": r["created_at"],
+        }
+        for r in rows
+    ]

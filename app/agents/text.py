@@ -4,7 +4,7 @@ import re
 
 from app.tickers import TICKERS
 
-# Words visitors use for tickers. Input only: Copperline never presents company names.
+# Everyday words visitors use for tickers (the ticker list holds the full company names).
 ALIASES = {
     "apple": "AAPL",
     "nvidia": "NVDA",

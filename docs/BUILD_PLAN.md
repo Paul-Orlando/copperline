@@ -239,7 +239,7 @@ These rules keep the build focused and the live site safe; they go into CLAUDE.m
 6. **Never weaken a test** to make a change pass.
 7. **Keep the user informed in plain words:** what changed, what was checked, what's live.
 8. **Secrets:** never read, print or commit `.env` or keys; `.env.example` holds placeholders only.
-9. **Fictional details only:** 555-01xx phone numbers, `.example` emails, no real company names.
+9. **Fictional details only, for Copperline's own identity:** the company, staff, address, phone and email are fictional (555-01xx phone numbers, `.example` emails, no real company presented as Copperline or its partners). The tradeable stocks are real tickers shown with their real company names, always with simulated prices and the SIM badge.
 10. **Commits:** author Paul-Orlando with the GitHub no-reply email; no attribution lines.
 11. **Check the account before the code:** OpenRouter balance, Railway variables and the deploy log come before debugging code.
 12. **Written from scratch:** no code copied from FinAlly; only the lessons, plan and evaluation questions carry over.

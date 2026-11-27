@@ -1,0 +1,53 @@
+// Formatting only: no arithmetic on figures beyond display rounding.
+
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+export function money(value) {
+  return usd.format(value);
+}
+
+export function signedMoney(value) {
+  const sign = value > 0 ? "+" : value < 0 ? "-" : "";
+  return sign + usd.format(Math.abs(value));
+}
+
+/** Quote changes come with 2 decimals; portfolio percentages with 1 (as the server rounds). */
+export function signedPct(value, digits = 2) {
+  const sign = value > 0 ? "+" : value < 0 ? "-" : "";
+  return `${sign}${Math.abs(value).toFixed(digits)}%`;
+}
+
+export function pct(value, digits = 1) {
+  return `${Number(value).toFixed(digits)}%`;
+}
+
+export function shares(value) {
+  return Number(value).toLocaleString("en-US", { maximumFractionDigits: 4 });
+}
+
+export function direction(value) {
+  return value > 0 ? "up" : value < 0 ? "down" : "flat";
+}
+
+/**
+ * Show a change with colour, an arrow and a word for screen readers (never colour alone).
+ * `parts` are text pieces such as "+$1.55" and "(+0.82%)".
+ */
+export function renderChange(el, value, parts) {
+  const dir = direction(value);
+  el.classList.remove("up", "down", "flat");
+  el.classList.add(dir);
+  el.replaceChildren();
+  const arrow = document.createElement("span");
+  arrow.setAttribute("aria-hidden", "true");
+  arrow.textContent = dir === "up" ? "▲ " : dir === "down" ? "▼ " : "– ";
+  const word = document.createElement("span");
+  word.className = "visually-hidden";
+  word.textContent = dir === "up" ? "up " : dir === "down" ? "down " : "unchanged ";
+  el.append(arrow, word, document.createTextNode(parts.join(" ")));
+}
+
+export function timeOfDay(iso) {
+  const date = new Date(iso);
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}

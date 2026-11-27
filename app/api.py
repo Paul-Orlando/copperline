@@ -4,16 +4,17 @@ import sqlite3
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import portfolio
+from app.agents.cards import CardRefused, trade_card
 from app.db import get_db
 from app.market import Market, get_market, price_events, sim_payload
 from app.sessions import CurrentUser
 from app.tickers import TICKERS, normalize, unknown_ticker_message
-from app.trading import OrderRejected, place_market_order, portfolio_metrics
+from app.trading import OrderRejected, place_market_order, portfolio_metrics, recent_fills
 
 router = APIRouter(prefix="/api")
 
@@ -36,6 +37,15 @@ class WatchlistIn(BaseModel):
 
 class ResetIn(BaseModel):
     confirm: bool = False
+
+
+def _downsample(points: list[tuple[int, float]], count: int | None) -> list[tuple[int, float]]:
+    """Keep about `count` evenly spaced points, always including the latest."""
+    if not count or len(points) <= count:
+        return points
+    step = len(points) / count
+    picked = [points[int(i * step)] for i in range(count - 1)]
+    return [*picked, points[-1]]
 
 
 def _portfolio_body(conn, market, user_id) -> dict:
@@ -81,6 +91,26 @@ def get_prices(market: MarketDep) -> dict:
     return sim_payload(market.snapshot())
 
 
+@router.get("/history")
+def get_history(
+    market: MarketDep,
+    tickers: Annotated[str, Query(max_length=400)],
+    points: Annotated[int | None, Query(ge=2, le=1440)] = None,
+) -> dict:
+    """1-day, 1-minute simulated history per ticker, optionally thinned to `points`."""
+    symbols = [_known_ticker(t) for t in tickers.split(",") if t.strip()]
+    if not symbols:
+        raise HTTPException(400, "Name at least one ticker.")
+    return {
+        "simulated": True,
+        "label": "SIM",
+        "history": {
+            s: [{"time": t, "value": v} for t, v in _downsample(market.history(s), points)]
+            for s in dict.fromkeys(symbols)
+        },
+    }
+
+
 @router.get("/stream/prices")
 async def stream_prices(request: Request, market: MarketDep) -> StreamingResponse:
     return StreamingResponse(
@@ -88,6 +118,31 @@ async def stream_prices(request: Request, market: MarketDep) -> StreamingRespons
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/orders")
+def list_orders(user_id: CurrentUser, conn: Db) -> dict:
+    """This visitor's fills, newest first."""
+    return {"orders": recent_fills(conn, user_id)}
+
+
+@router.post("/orders/preview")
+def preview_order(body: OrderIn, user_id: CurrentUser, conn: Db, market: MarketDep) -> dict:
+    """What an order would cost and whether Risk would accept it. Nothing is traded or recorded."""
+    try:
+        card = trade_card(conn, market, user_id, body.ticker, body.side, body.shares, body.amount)
+    except CardRefused as exc:
+        return {"ok": False, "reason": exc.reason}
+    return {
+        "ok": bool(card.risk_ok),
+        "reason": card.risk_reason,
+        "ticker": card.ticker,
+        "side": card.side,
+        "quantity": card.quantity,
+        "price": card.estimated_price,
+        "estimated_total": card.estimated_total,
+        "simulated": True,
+    }
 
 
 @router.post("/orders")
@@ -103,6 +158,18 @@ def create_order(body: OrderIn, user_id: CurrentUser, conn: Db, market: MarketDe
         "order": fill.as_dict(),
         "portfolio": _portfolio_body(conn, market, user_id),
     }
+
+
+@router.get("/me")
+def get_me(user_id: CurrentUser, conn: Db) -> dict:
+    return {"acknowledged": portfolio.acknowledged(conn, user_id)}
+
+
+@router.post("/me/acknowledge")
+def acknowledge(user_id: CurrentUser, conn: Db) -> dict:
+    """The visitor read the first-visit demo notice; it isn't shown again."""
+    portfolio.acknowledge(conn, user_id)
+    return {"acknowledged": True}
 
 
 @router.get("/watchlist")

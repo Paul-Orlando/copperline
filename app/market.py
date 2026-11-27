@@ -108,6 +108,11 @@ class Market:
         with self._lock:
             return list(self._history[normalize(symbol)])
 
+    def opens(self) -> dict[str, Decimal]:
+        """The day's opening price per ticker: the first point of its 1-day history."""
+        with self._lock:
+            return {s: cents(h[0][1]) for s, h in self._history.items()}
+
     def quote(self, symbol: str) -> dict:
         symbol = normalize(symbol)
         with self._lock:
@@ -116,6 +121,7 @@ class Market:
         change = price - open_price
         return {
             "ticker": symbol,
+            "name": TICKERS[symbol].name,
             "sector": TICKERS[symbol].sector,
             "price": float(price),
             "open": float(open_price),
@@ -133,8 +139,8 @@ class Market:
 
 
 def sim_payload(quotes: list[dict]) -> dict:
-    """Every price payload carries the SIM label."""
-    return {"simulated": True, "label": "SIM", "prices": quotes}
+    """Every price payload carries the SIM label and the server time (for live charts)."""
+    return {"simulated": True, "label": "SIM", "time": int(time.time()), "prices": quotes}
 
 
 async def price_events(

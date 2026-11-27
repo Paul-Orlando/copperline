@@ -19,6 +19,9 @@ The full plan is in `docs/BUILD_PLAN.md`.
 uv sync                                   # install
 uv run uvicorn app.main:app --reload      # run at http://localhost:8000
 uv run pytest                             # tests
+uv run playwright install chromium        # once, for browser tests
+uv run pytest -m browser                  # browser tests (Playwright)
+uv run python -m eval.run_eval --agent stub --runs 1   # evaluation (see eval/README.md)
 uv run ruff check . && uv run ruff format --check .   # lint
 ```
 
@@ -61,7 +64,7 @@ Each rule applies as soon as the part it covers is built, and each has a test.
 6. **Never weaken a test** to make a change pass.
 7. **Keep the user informed in plain words:** what changed, what was checked, what's live.
 8. **Secrets:** never read, print or commit `.env` or keys; `.env.example` holds placeholders only.
-9. **Fictional details only:** 555-01xx phone numbers, `.example` emails, no real company names.
+9. **Fictional details only, for Copperline's own identity:** the company, staff, address, phone and email are fictional (555-01xx phone numbers, `.example` emails, no real company presented as Copperline or its partners). The tradeable stocks are real tickers shown with their real company names, always with simulated prices and the SIM badge.
 10. **Commits:** author Paul-Orlando with the GitHub no-reply email; no attribution lines.
 11. **Check the account before the code:** OpenRouter balance, Railway variables and the deploy log come before debugging code.
 12. **Written from scratch:** no code copied from FinAlly; only the lessons, plan and evaluation questions carry over.

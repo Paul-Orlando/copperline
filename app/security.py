@@ -4,13 +4,17 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
-# Charts will load from this CDN with pinned versions; nothing else outside the app is allowed.
-CHART_CDN = "https://cdn.jsdelivr.net"
+# The one script from outside the app: Lightweight Charts, pinned to an exact version (published
+# 2026-11-10, at least two weeks old when added) and loaded with a Subresource Integrity hash.
+CHART_SCRIPT = (
+    "https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/"
+    "lightweight-charts.standalone.production.js"
+)
 
 CONTENT_SECURITY_POLICY = "; ".join(
     [
         "default-src 'self'",
-        f"script-src 'self' {CHART_CDN}",
+        f"script-src 'self' {CHART_SCRIPT}",
         "style-src 'self'",
         "img-src 'self' data:",
         "font-src 'self'",

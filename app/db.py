@@ -14,9 +14,10 @@ from app.settings import Settings, get_settings
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
-    user_id    TEXT PRIMARY KEY,
-    cash       REAL NOT NULL,
-    created_at TEXT NOT NULL
+    user_id         TEXT PRIMARY KEY,
+    cash            REAL NOT NULL,
+    created_at      TEXT NOT NULL,
+    acknowledged_at TEXT
 );
 CREATE TABLE IF NOT EXISTS positions (
     user_id  TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -48,6 +49,9 @@ CREATE TABLE IF NOT EXISTS watchlist (
 );
 """
 
+# Columns added after a table was first created: (table, column, definition).
+MIGRATIONS = (("users", "acknowledged_at", "TEXT"),)
+
 _initialised: set[str] = set()
 _init_lock = threading.Lock()
 
@@ -69,8 +73,16 @@ def connect(db_path: str) -> sqlite3.Connection:
         if key not in _initialised:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(SCHEMA)
+            _migrate(conn)
             _initialised.add(key)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, column, definition in MIGRATIONS:
+        columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in columns:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 @contextmanager

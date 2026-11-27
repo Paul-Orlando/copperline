@@ -3,19 +3,202 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Copperline — in development</title>
+  <title>Copperline · Trade (demo)</title>
   <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"
+          integrity="sha384-qGyrXqhWsMe1Lr86L5fJi0yolgjPNWh66KdDZpqJs28GQzwhNfqrIi26VP6NJ0EP"
+          crossorigin="anonymous" defer></script>
+  <script type="module" src="/app.js"></script>
 </head>
-<body>
-  <div class="demo-notice" role="note">
+<body data-view="markets">
+  <a class="skip-link" href="#ticket-heading">Skip to the order ticket</a>
+
+  <p class="demo-strip" role="note">
     Demo only: simulated prices, virtual money, not investment advice.
     Copperline Markets, Inc. is fictional.
-  </div>
-  <main>
-    <h1>Copperline <span class="dash">—</span> in development</h1>
-    <p>An AI trading-practice demo. Nothing to trade yet.</p>
-    <p class="status">Server status: <span id="health-status">checking…</span></p>
+  </p>
+
+  <header class="topbar">
+    <h1 class="wordmark">Copperline</h1>
+    <dl class="topbar-figures">
+      <div>
+        <dt>Total value</dt>
+        <dd id="total-value" class="num">—</dd>
+      </div>
+      <div>
+        <dt>Day change</dt>
+        <dd id="day-change" class="num">—</dd>
+      </div>
+    </dl>
+    <span class="sim-badge" title="Prices are simulated">SIM</span>
+    <button type="button" id="reset-open" class="btn btn-quiet">Reset portfolio</button>
+  </header>
+
+  <main class="layout" id="main">
+    <section id="markets" class="panel watch-panel" aria-labelledby="watch-heading">
+      <h2 id="watch-heading" class="panel-title">Watchlist</h2>
+      <form id="watch-add" class="watch-add" autocomplete="off">
+        <label for="watch-search" class="small-label">Add a ticker</label>
+        <div class="input-row">
+          <input id="watch-search" name="ticker" list="ticker-options" maxlength="40"
+                 placeholder="Ticker or company" aria-describedby="watch-message">
+          <button type="submit" class="btn">Add</button>
+        </div>
+        <datalist id="ticker-options"></datalist>
+        <p id="watch-message" class="form-message" aria-live="polite"></p>
+      </form>
+      <ul id="watchlist" class="watchlist"></ul>
+      <p id="watch-empty" class="empty" hidden>Your watchlist is empty. Search above to add a ticker.</p>
+    </section>
+
+    <section id="chart-panel" class="panel chart-panel" aria-labelledby="ticker-heading">
+      <div class="ticker-header">
+        <div class="ticker-id">
+          <h2 id="ticker-heading">
+            <span id="ticker-symbol">—</span>
+            <span id="ticker-name" class="ticker-name"></span>
+          </h2>
+          <p id="ticker-sector" class="muted small"></p>
+        </div>
+        <p class="ticker-quote">
+          <span id="ticker-price" class="num price-big">—</span>
+          <span id="ticker-change" class="num change"></span>
+          <span class="sim-badge" title="Prices are simulated">SIM</span>
+        </p>
+        <div class="phone-only trade-buttons">
+          <button type="button" class="btn btn-buy" data-open-ticket="buy">Buy</button>
+          <button type="button" class="btn btn-sell" data-open-ticket="sell">Sell</button>
+        </div>
+      </div>
+      <div id="chart" class="chart" role="img" aria-label="Price chart"></div>
+      <p class="chart-credit small muted">
+        Simulated prices, last 24 hours in 1-minute steps.
+        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">Charting by TradingView</a>
+      </p>
+    </section>
+
+    <section id="portfolio" class="panel portfolio-panel" aria-labelledby="portfolio-heading">
+      <h2 id="portfolio-heading" class="visually-hidden">Portfolio</h2>
+      <dl class="phone-only phone-summary">
+        <div><dt>Total value</dt><dd id="phone-total" class="num">—</dd></div>
+        <div><dt>Cash</dt><dd id="phone-cash" class="num">—</dd></div>
+        <div><dt>Unrealised P&amp;L</dt><dd id="phone-pnl" class="num">—</dd></div>
+      </dl>
+      <div class="tabs" role="tablist" aria-label="Portfolio">
+        <button type="button" role="tab" id="tab-positions" aria-selected="true"
+                aria-controls="panel-positions">Positions</button>
+        <button type="button" role="tab" id="tab-history" aria-selected="false"
+                aria-controls="panel-history" tabindex="-1">History</button>
+      </div>
+      <div role="tabpanel" id="panel-positions" class="tabpanel" aria-labelledby="tab-positions" tabindex="0">
+        <table id="positions-table" class="data-table" hidden>
+          <thead>
+            <tr>
+              <th scope="col">Ticker</th>
+              <th scope="col" class="r">Shares</th>
+              <th scope="col" class="r wide-only">Avg cost</th>
+              <th scope="col" class="r wide-only">Price</th>
+              <th scope="col" class="r">Value</th>
+              <th scope="col" class="r">Unrealised P&amp;L</th>
+              <th scope="col" class="r wide-only">Weight</th>
+            </tr>
+          </thead>
+          <tbody id="positions-body"></tbody>
+        </table>
+        <p id="positions-empty" class="empty">No positions yet. Pick a ticker and use the order ticket.</p>
+      </div>
+      <div role="tabpanel" id="panel-history" class="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
+        <table id="history-table" class="data-table" hidden>
+          <thead>
+            <tr>
+              <th scope="col">Time</th>
+              <th scope="col">Order</th>
+              <th scope="col" class="r">Shares</th>
+              <th scope="col" class="r wide-only">Price</th>
+              <th scope="col" class="r">Total</th>
+            </tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+        <p id="history-empty" class="empty">No trades yet. Your fills will appear here.</p>
+      </div>
+    </section>
+
+    <div class="side">
+      <section id="ticket" class="panel ticket" aria-labelledby="ticket-heading">
+        <div class="sheet-bar phone-only">
+          <button type="button" id="ticket-close" class="btn btn-quiet" aria-label="Close the order ticket">Close</button>
+        </div>
+        <h2 id="ticket-heading" class="panel-title" tabindex="-1">Order ticket <span id="ticket-symbol" class="ticket-symbol"></span></h2>
+        <form id="ticket-form" novalidate>
+          <fieldset class="segmented">
+            <legend class="small-label">Side</legend>
+            <input type="radio" name="side" id="side-buy" value="buy" checked>
+            <label for="side-buy" class="seg seg-buy">Buy</label>
+            <input type="radio" name="side" id="side-sell" value="sell">
+            <label for="side-sell" class="seg seg-sell">Sell</label>
+          </fieldset>
+          <fieldset class="segmented">
+            <legend class="small-label">Order by</legend>
+            <input type="radio" name="mode" id="mode-shares" value="shares" checked>
+            <label for="mode-shares" class="seg">Shares</label>
+            <input type="radio" name="mode" id="mode-dollars" value="dollars">
+            <label for="mode-dollars" class="seg">Dollars</label>
+          </fieldset>
+          <label for="ticket-qty" id="ticket-qty-label" class="small-label">Shares</label>
+          <input id="ticket-qty" name="quantity" type="text" inputmode="decimal" autocomplete="off"
+                 placeholder="0" aria-describedby="ticket-message">
+          <dl class="ticket-figures">
+            <div><dt>Market price</dt><dd id="ticket-price" class="num">—</dd></div>
+            <div><dt id="ticket-estimate-label">Estimated cost</dt><dd id="ticket-estimate" class="num">—</dd></div>
+            <div><dt>Buying power</dt><dd id="ticket-cash" class="num">—</dd></div>
+            <div><dt>You hold</dt><dd id="ticket-held" class="num">—</dd></div>
+          </dl>
+          <p id="ticket-message" class="ticket-message" aria-live="polite"></p>
+          <button type="submit" id="ticket-submit" class="btn btn-primary btn-block">Buy</button>
+          <p class="small muted">Market order at the current simulated price. Fractional shares to 4 decimal places.</p>
+        </form>
+      </section>
+
+      <section id="copper" class="panel copper-panel" aria-labelledby="copper-heading">
+        <h2 id="copper-heading" class="panel-title">Copper</h2>
+        <p class="copper-soon">Copper, the AI assistant, arrives in the next update.</p>
+      </section>
+    </div>
   </main>
+
+  <nav class="tabbar phone-only" aria-label="Sections">
+    <button type="button" data-view="markets" aria-current="page">Markets</button>
+    <button type="button" data-view="portfolio">Portfolio</button>
+    <button type="button" data-view="trade">Trade</button>
+    <button type="button" data-view="copper">Copper</button>
+  </nav>
+
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+  <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+  <div id="alerter" class="visually-hidden" role="alert"></div>
+
+  <dialog id="welcome" aria-labelledby="welcome-heading" aria-describedby="welcome-body">
+    <h2 id="welcome-heading">Before you start</h2>
+    <div id="welcome-body">
+      <p>Copperline is a demo for practising trades. Copperline is in development.</p>
+      <ul>
+        <li>Prices are <strong>simulated</strong>: real tickers, made-up prices.</li>
+        <li>Money is <strong>virtual</strong>: you start with $10,000 that isn't real.</li>
+        <li>Nothing here is <strong>investment advice</strong>, and no real accounts, brokers or orders are involved.</li>
+        <li>Copperline Markets, Inc. is fictional.</li>
+      </ul>
+    </div>
+    <button type="button" id="welcome-ok" class="btn btn-primary btn-block">I understand</button>
+  </dialog>
+
+  <dialog id="reset-dialog" aria-labelledby="reset-heading" aria-describedby="reset-body">
+    <h2 id="reset-heading">Reset your portfolio?</h2>
+    <p id="reset-body">This clears your positions and history and puts you back to $10,000 virtual cash with the default watchlist.</p>
+    <div class="dialog-actions">
+      <button type="button" id="reset-cancel" class="btn">Cancel</button>
+      <button type="button" id="reset-confirm" class="btn btn-primary">Reset portfolio</button>
+    </div>
+  </dialog>
 </body>
 </html>
