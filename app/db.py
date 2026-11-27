@@ -1,0 +1,92 @@
+"""SQLite storage. Every table has a user_id and every query filters by it."""
+
+import sqlite3
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends
+
+from app.settings import Settings, get_settings
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    user_id    TEXT PRIMARY KEY,
+    cash       REAL NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS positions (
+    user_id  TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    ticker   TEXT NOT NULL,
+    quantity REAL NOT NULL,
+    avg_cost REAL NOT NULL,
+    PRIMARY KEY (user_id, ticker)
+);
+CREATE TABLE IF NOT EXISTS orders (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    ticker       TEXT NOT NULL,
+    side         TEXT NOT NULL,
+    quantity     REAL,
+    amount       REAL,
+    price        REAL,
+    cost         REAL,
+    realized_pnl REAL,
+    status       TEXT NOT NULL,
+    reason       TEXT,
+    created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS orders_user_time ON orders (user_id, created_at);
+CREATE TABLE IF NOT EXISTS watchlist (
+    user_id  TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    ticker   TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, ticker)
+);
+"""
+
+_initialised: set[str] = set()
+_init_lock = threading.Lock()
+
+
+def now_iso() -> str:
+    """UTC timestamp in one fixed format, so text comparison orders correctly."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def connect(db_path: str) -> sqlite3.Connection:
+    path = Path(db_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Autocommit mode; writes use `transaction` for explicit, immediate locking.
+    conn = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    key = str(path.resolve())
+    with _init_lock:
+        if key not in _initialised:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.executescript(SCHEMA)
+            _initialised.add(key)
+    return conn
+
+
+@contextmanager
+def transaction(conn: sqlite3.Connection) -> Iterator[None]:
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
+
+
+def get_db(settings: Annotated[Settings, Depends(get_settings)]) -> Iterator[sqlite3.Connection]:
+    conn = connect(settings.db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()

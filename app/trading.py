@@ -1,0 +1,163 @@
+"""Trading engine: market buy and sell at the current simulated price.
+
+Orders are by shares or dollar amount; fractional shares are allowed to 4 decimal places.
+Risk runs before every fill, inside one database transaction.
+"""
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from app import metrics, risk
+from app.db import now_iso, transaction
+from app.market import Market
+from app.money import cents, dec, shares
+from app.portfolio import load_holdings
+from app.tickers import normalize
+
+TRADES_PER_HOUR = 40
+
+
+class OrderRejected(Exception):
+    def __init__(self, reason: str, status_code: int = 400):
+        super().__init__(reason)
+        self.reason = reason
+        self.status_code = status_code
+
+
+@dataclass(frozen=True)
+class Fill:
+    order_id: int
+    ticker: str
+    side: str
+    quantity: Decimal
+    price: Decimal
+    cost: Decimal
+    realized_pnl: Decimal | None
+
+    def as_dict(self) -> dict:
+        return {
+            "id": self.order_id,
+            "ticker": self.ticker,
+            "side": self.side,
+            "type": "market",
+            "quantity": float(self.quantity),
+            "price": float(self.price),
+            "total": float(self.cost),
+            "realized_pnl": None if self.realized_pnl is None else float(self.realized_pnl),
+            "status": "filled",
+        }
+
+
+def _hour_ago() -> str:
+    return (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def place_market_order(
+    conn: sqlite3.Connection,
+    market: Market,
+    user_id: str,
+    ticker: str,
+    side: str,
+    quantity: Decimal | None = None,
+    amount: Decimal | None = None,
+) -> Fill:
+    ticker, side = normalize(ticker), side.strip().lower()
+
+    with transaction(conn):
+        count = conn.execute(
+            "SELECT COUNT(*) FROM orders WHERE user_id = ? AND created_at >= ?",
+            (user_id, _hour_ago()),
+        ).fetchone()[0]
+        if count >= TRADES_PER_HOUR:
+            raise OrderRejected(
+                f"You've reached the limit of {TRADES_PER_HOUR} trades an hour. "
+                "Please try again later.",
+                status_code=429,
+            )
+
+        reason = risk.check_request(side, ticker, quantity, amount)
+        price = qty = None
+        if reason is None:
+            price = market.price(ticker)
+            qty = shares(quantity) if quantity is not None else shares(dec(amount) / price)
+            holdings = load_holdings(conn, user_id)
+            reason = risk.check_fill(side, ticker, qty, price, holdings, market.prices())
+
+        if reason is not None:
+            _record(conn, user_id, ticker, side, qty, amount, price, None, None, "rejected", reason)
+            # Commit the rejection record, then report it.
+        else:
+            fill = _fill(conn, user_id, ticker, side, qty, amount, price, holdings)
+
+    if reason is not None:
+        raise OrderRejected(reason)
+    return fill
+
+
+def _fill(conn, user_id, ticker, side, qty, amount, price, holdings) -> Fill:
+    cost = cents(qty * price)
+    held = next((p for p in holdings.positions if p.ticker == ticker), None)
+    realized = None
+
+    if side == "buy":
+        new_cash = holdings.cash - cost
+        if held:
+            new_qty = held.quantity + qty
+            new_avg = (held.quantity * held.avg_cost + qty * price) / new_qty
+        else:
+            new_qty, new_avg = qty, price
+        conn.execute(
+            "INSERT INTO positions (user_id, ticker, quantity, avg_cost) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (user_id, ticker) DO UPDATE SET "
+            "quantity = excluded.quantity, avg_cost = excluded.avg_cost",
+            (user_id, ticker, float(new_qty), float(new_avg.quantize(Decimal("0.000001")))),
+        )
+    else:
+        new_cash = holdings.cash + cost
+        realized = cents(qty * (price - held.avg_cost))
+        remaining = held.quantity - qty
+        if remaining == 0:
+            conn.execute(
+                "DELETE FROM positions WHERE user_id = ? AND ticker = ?", (user_id, ticker)
+            )
+        else:
+            conn.execute(
+                "UPDATE positions SET quantity = ? WHERE user_id = ? AND ticker = ?",
+                (float(remaining), user_id, ticker),
+            )
+
+    conn.execute("UPDATE users SET cash = ? WHERE user_id = ?", (float(cents(new_cash)), user_id))
+    order_id = _record(
+        conn, user_id, ticker, side, qty, amount, price, cost, realized, "filled", None
+    )
+    return Fill(order_id, ticker, side, qty, price, cost, realized)
+
+
+def _record(conn, user_id, ticker, side, qty, amount, price, cost, realized, status, reason):
+    def f(x):
+        return None if x is None else float(x)
+
+    cur = conn.execute(
+        "INSERT INTO orders (user_id, ticker, side, quantity, amount, price, cost, "
+        "realized_pnl, status, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            user_id,
+            ticker[:12],
+            side[:8],
+            f(qty),
+            f(amount),
+            f(price),
+            f(cost),
+            f(realized),
+            status,
+            reason,
+            now_iso(),
+        ),
+    )
+    return cur.lastrowid
+
+
+def portfolio_metrics(conn: sqlite3.Connection, market: Market, user_id: str):
+    return metrics.compute(load_holdings(conn, user_id), market.prices())

@@ -25,3 +25,12 @@ jobs:
 
       - name: Tests
         run: uv run pytest -q
+
+  docker:
+    # Builds the same image Railway will build, so deploy problems show up early. No push.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build Docker image
+        run: docker build --tag copperline:ci .

@@ -1,0 +1,76 @@
+"""Guest users, holdings, watchlists and reset. Every query filters by user_id."""
+
+import secrets
+import sqlite3
+from decimal import Decimal
+
+from app.db import now_iso, transaction
+from app.metrics import Holdings, Position
+from app.money import dec
+from app.tickers import DEFAULT_WATCHLIST
+
+STARTING_CASH = Decimal("10000.00")
+
+
+def create_user(conn: sqlite3.Connection) -> str:
+    user_id = secrets.token_urlsafe(18)
+    with transaction(conn):
+        conn.execute(
+            "INSERT INTO users (user_id, cash, created_at) VALUES (?, ?, ?)",
+            (user_id, float(STARTING_CASH), now_iso()),
+        )
+        _add_default_watchlist(conn, user_id)
+    return user_id
+
+
+def _add_default_watchlist(conn: sqlite3.Connection, user_id: str) -> None:
+    conn.executemany(
+        "INSERT INTO watchlist (user_id, ticker, added_at) VALUES (?, ?, ?)",
+        [(user_id, t, now_iso()) for t in DEFAULT_WATCHLIST],
+    )
+
+
+def user_exists(conn: sqlite3.Connection, user_id: str) -> bool:
+    row = conn.execute("SELECT 1 FROM users WHERE user_id = ?", (user_id,)).fetchone()
+    return row is not None
+
+
+def load_holdings(conn: sqlite3.Connection, user_id: str) -> Holdings:
+    cash = conn.execute("SELECT cash FROM users WHERE user_id = ?", (user_id,)).fetchone()["cash"]
+    rows = conn.execute(
+        "SELECT ticker, quantity, avg_cost FROM positions WHERE user_id = ? ORDER BY ticker",
+        (user_id,),
+    ).fetchall()
+    positions = tuple(Position(r["ticker"], dec(r["quantity"]), dec(r["avg_cost"])) for r in rows)
+    return Holdings(cash=dec(cash), positions=positions)
+
+
+def watchlist(conn: sqlite3.Connection, user_id: str) -> list[str]:
+    rows = conn.execute(
+        "SELECT ticker FROM watchlist WHERE user_id = ? ORDER BY added_at, rowid", (user_id,)
+    ).fetchall()
+    return [r["ticker"] for r in rows]
+
+
+def add_to_watchlist(conn: sqlite3.Connection, user_id: str, ticker: str) -> bool:
+    """Add a ticker; returns False if it was already there (no duplicate is made)."""
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO watchlist (user_id, ticker, added_at) VALUES (?, ?, ?)",
+        (user_id, ticker, now_iso()),
+    )
+    return cur.rowcount == 1
+
+
+def remove_from_watchlist(conn: sqlite3.Connection, user_id: str, ticker: str) -> bool:
+    cur = conn.execute("DELETE FROM watchlist WHERE user_id = ? AND ticker = ?", (user_id, ticker))
+    return cur.rowcount == 1
+
+
+def reset(conn: sqlite3.Connection, user_id: str) -> None:
+    """Back to $10,000 cash, no positions or orders, and the default watchlist."""
+    with transaction(conn):
+        conn.execute("DELETE FROM positions WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM orders WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM watchlist WHERE user_id = ?", (user_id,))
+        conn.execute("UPDATE users SET cash = ? WHERE user_id = ?", (float(STARTING_CASH), user_id))
+        _add_default_watchlist(conn, user_id)

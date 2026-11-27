@@ -8,10 +8,10 @@ The full plan is in `docs/BUILD_PLAN.md`.
 
 - Python 3.12, FastAPI, managed with uv; one runtime, no frontend build step.
 - Plain HTML, CSS and JavaScript in `static/`, served by the same app.
-- SQLite on a Railway volume mounted at `/app/data` (`DB_PATH`, default `data/copperline.db`).
+- SQLite at `DB_PATH` (default `data/copperline.db`); on Railway, a volume mounted at `/app/data`.
 - AI: OpenRouter through the OpenAI SDK, `openai/gpt-oss-120b` on Cerebras only.
-- Tests: pytest (free, no API key). CI: GitHub Actions on every push and pull request.
-- Hosting: Railway, built from the Dockerfile; `staging` branch → staging, `main` → production.
+- Tests: pytest (free, no API key). CI: GitHub Actions on every push and pull request: lint, tests and a Docker build (no push).
+- Hosting: Railway, built from the Dockerfile; `staging` branch → staging, `main` → production. **Not set up until phase 10:** until then, work on `main` and there is no staging branch or live site.
 
 ## Commands
 
@@ -53,7 +53,7 @@ Each rule applies as soon as the part it covers is built, and each has a test.
 
 ## Working rules
 
-1. **Never experiment on production.** Every change goes to staging first; production only after staging passes its checks.
+1. **Never experiment on production.** Once Railway is set up (phase 10), every change goes to staging first; production only after staging passes its checks. Until then, work on `main`.
 2. **Deploy only from GitHub.** No `railway up` or local snapshots.
 3. **Small steps.** One phase per Claude Code prompt; tests and build pass before every push.
 4. **Two failed fixes means stop.** If a fix fails twice, stop, report the logs, and decide before trying again.

@@ -52,12 +52,12 @@ Use one runtime, Python, with a plain HTML, CSS and JavaScript frontend served b
 | Database | SQLite on a Railway volume | Simple; enough for a demo |
 | AI | OpenRouter, `openai/gpt-oss-120b` on Cerebras only, through the OpenAI SDK | Measured at 86% after the call fix; the SDK is simpler than litellm |
 | Tests | pytest, plus Playwright and axe-core for the browser | Free, no API key |
-| CI | GitHub Actions on every push | Tests and checks before any deploy |
-| Hosting | Railway, staging and production environments | Staging catches deploy problems before visitors see them |
+| CI | GitHub Actions on every push: lint, tests and a Docker build | Tests and checks before any deploy; the Docker build catches deploy problems before Railway exists |
+| Hosting | Railway, staging and production environments, set up in phase 10 | Staging catches deploy problems before visitors see them |
 
 **About Docker.** Docker isn't essential, and you don't need it installed. A Dockerfile is a short recipe Railway follows in the cloud to build the app. FinAlly worked with it, and broke when it was removed, because it held two runtimes together. With one runtime, Railway's own builder (Railpack) would probably also work. The plan still uses a small Dockerfile, about 15 lines: it is explicit, gives the same result every time, and is what Railway already builds reliably for you. Local development never uses Docker: `uv run` starts the app.
 
-**Deploy flow:** push to a branch → tests on GitHub Actions → deploy to staging → automated checks on staging (health, page loads, one AI question) → merge to `main` → production.
+**Deploy flow:** Railway is set up at the end, in phase 10. Until then all work goes to `main` on GitHub, and GitHub Actions runs the tests and a Docker build on every push, so deploy problems show up early. From phase 10 on: push to a branch → tests on GitHub Actions → deploy to staging → automated checks on staging (health, page loads, one AI question) → merge to `main` → production.
 
 ## Architecture
 
@@ -81,7 +81,7 @@ Evaluation harness ──► same agents
                             ▼
                  SQLite on a volume (every row has a user_id)
 
-Railway: staging, then production
+Railway (from phase 10): staging, then production
 ```
 
 The evaluation harness calls the same agents the app uses, so its scores describe what visitors get; every row in the database belongs to one visitor.
@@ -231,7 +231,7 @@ Grading: numbers matched as whole values with rounding allowed, state checked fr
 
 These rules keep the build focused and the live site safe; they go into CLAUDE.md alongside the harness rules.
 
-1. **Never experiment on production.** Every change goes to staging first; production only after staging passes its checks.
+1. **Never experiment on production.** Once Railway is set up (phase 10), every change goes to staging first; production only after staging passes its checks. Until then, work on `main`.
 2. **Deploy only from GitHub.** No `railway up` or local snapshots.
 3. **Small steps.** One phase per Claude Code prompt; tests and build pass before every push.
 4. **Two failed fixes means stop.** If a fix fails twice, stop, report the logs, and decide before trying again.
@@ -246,18 +246,18 @@ These rules keep the build focused and the live site safe; they go into CLAUDE.m
 
 ## Build phases
 
-Ten phases, each one Claude Code prompt, each ending with tests passing and staging checked; production goes live at phase 4 and is updated after each phase from then on.
+Ten phases, each one Claude Code prompt, each ending with lint, tests and the Docker build passing on GitHub Actions. Work goes straight to `main` until phase 10, when Railway staging and production are set up and the app goes live.
 
-1. **Skeleton and pipeline:** empty `copperline` repo; FastAPI app serving a placeholder page; CLAUDE.md with all rules; Dockerfile; GitHub Actions; Railway staging and production; health check. Proves deployment works before any features.
+1. **Skeleton and pipeline:** empty `copperline` repo; FastAPI app serving a placeholder page; CLAUDE.md with all rules; Dockerfile; GitHub Actions; health check.
 2. **Core trading engine:** guest sessions and private portfolios; ticker list; price simulator with history; Risk; market orders; positions and P&L from one metrics module; tests for isolation and Risk.
 3. **Evaluation harness:** the 63 questions, test portfolio, grader, reports; runs against a stub assistant, ready for the AI.
-4. **Trade screen (first live version):** watchlist, chart, positions, order ticket, demo notice, SIM badge, Reset; phone layout; live on production.
+4. **Trade screen:** watchlist, chart, positions, order ticket, demo notice, SIM badge, Reset; phone layout.
 5. **Copper with the harness:** the AI call as specified, order cards, auto-execute switch, grounding check, refusal rules, scripted fallback, "Why did Copper do that?"; first evaluation run.
 6. **Orders, alerts and market events:** limit, stop and stop-limit orders, alerts, fictional events, speed control; evaluation groups re-run.
 7. **Identity and design:** logo, Copperline company details, day and night themes, first-visit tour, empty states, accessibility pass.
 8. **Analytics:** My performance and the Operations view.
 9. **Help and support:** help centre, support cases, callbacks, Copperline Support agent with its guards.
-10. **Prove it and launch:** full evaluation and model comparison, accessibility audit, simulated user test and fixes, README; then swap Copperline in on the GitHub profile (featured section, portfolio table, pins), remove FinAlly (Railway service, repository, old OpenRouter key), and post on LinkedIn.
+10. **Prove it and launch:** Railway staging and production (Dockerfile build, volume at `/app/data`, variables, `staging` branch → staging, `main` → production) with checks on staging; full evaluation and model comparison, accessibility audit, simulated user test and fixes, README; then swap Copperline in on the GitHub profile (featured section, portfolio table, pins), remove FinAlly (Railway service, repository, old OpenRouter key), and post on LinkedIn.
 
 ## Decisions before the first prompt
 
@@ -267,7 +267,7 @@ Ten phases, each one Claude Code prompt, each ending with tests passing and stag
 | Stack | FastAPI (Python) with plain HTML, CSS and JavaScript | Node and Express with plain JavaScript, like Prelegal |
 | Deploy builder | A short Dockerfile, built by Railway in the cloud | Railpack, Railway's own builder |
 | AI library | OpenAI SDK pointed at OpenRouter | litellm, as FinAlly used |
-| Staging | A second Railway environment, deployed from a `staging` branch | Railway's pull-request environments |
+| Staging | A second Railway environment, deployed from a `staging` branch, set up in phase 10 | Railway's pull-request environments |
 | Repository | New public repo `Paul-Orlando/copperline`, MIT licence in your name | — |
 
 ## How to present it
