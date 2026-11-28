@@ -117,7 +117,14 @@ def test_support_chat_handoff(visitor):
 
     box = page.get_by_role("textbox", name="Message Copperline Support")
     box.fill("Open a case: my order disappeared")
-    box.press("Enter")
+    expect(box).to_be_focused()
+    # The message must actually go out and succeed (this failed once in CI with no reply shown;
+    # if it fails again, the status and body say whether it was sent and what came back).
+    with page.expect_response(
+        lambda r: r.url.endswith("/api/support/messages") and r.request.method == "POST"
+    ) as sent:
+        box.press("Enter")
+    assert sent.value.status == 200, f"{sent.value.status}: {sent.value.text()[:500]}"
     reply = page.locator("#support-log .msg-copper").last
     expect(reply).to_contain_text(re.compile(r"Your case reference is CL-\d{4}-\d{4}"))
     expect(page.locator("#cases-list .case-item").first).to_contain_text("my order disappeared")
