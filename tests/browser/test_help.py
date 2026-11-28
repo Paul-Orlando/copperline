@@ -112,6 +112,8 @@ def test_support_chat_handoff(visitor):
     dialog = page.get_by_role("dialog", name="Why did Support do that?")
     expect(dialog).to_contain_text("The handoff counts")
     dialog.get_by_role("button", name="Close").click()
+    # Focus comes back to the Details button (on the dialog's close event) before we type on.
+    expect(reply.get_by_role("button", name="Details: why did Support do that?")).to_be_focused()
 
     box = page.get_by_role("textbox", name="Message Copperline Support")
     box.fill("Open a case: my order disappeared")
