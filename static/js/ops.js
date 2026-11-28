@@ -74,6 +74,13 @@ function render(t) {
       ["Month to date, share of cap", c.month_to_date_pct_of_cap === null ? "—" : `${c.month_to_date_pct_of_cap.toFixed(2)}%`],
       ...c.last_7_days.map((d) => [d.date, `${usd(d.cost_usd)}${d.cost_usd > c.daily_budget_usd ? " (over the daily budget)" : ""}`]),
     ]),
+    // Only the signed-in owner's own address: is the per-address limit seeing real visitors?
+    card("Your address, as the limits see it", [
+      ["Counted as", t.you.address_counted],
+      ["Request came from", t.you.connected_from],
+      ["Read from X-Forwarded-For", t.you.forwarded_header_used ? "Yes (trusted proxy)" : "No"],
+      ["Trusted proxies", t.you.trusted_proxies],
+    ]),
   ];
   const note = el("p", "small muted ops-note", `Totals only, generated ${t.generated_at}. ${c.estimate_note}`);
   $("ops-summary").replaceChildren(...cards, note);

@@ -112,11 +112,22 @@ def logout(settings: SettingsDep) -> JSONResponse:
 
 @router.get("/api/ops/summary")
 def summary(request: Request, conn: Db, settings: SettingsDep) -> dict:
-    """The totals, for a signed-in owner."""
+    """The totals, for a signed-in owner, plus the owner's own address as the limits see it
+    (only theirs, never a visitor's), to check TRUSTED_PROXIES behind a host's proxy."""
     _enabled(settings)
     if not _session_ok(request, settings):
         raise HTTPException(401, "Enter the passcode first.")
-    return totals(conn, settings)
+    peer = request.client.host if request.client else "unknown"
+    seen = client_address(request, settings)
+    return {
+        **totals(conn, settings),
+        "you": {
+            "address_counted": seen,
+            "connected_from": peer,
+            "forwarded_header_used": seen != peer,
+            "trusted_proxies": settings.trusted_proxies or "(none)",
+        },
+    }
 
 
 def _p95(values: list[float]) -> float:

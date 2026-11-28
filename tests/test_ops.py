@@ -113,6 +113,20 @@ def test_cost_against_the_monthly_cap(make_client, copper_model):
     assert cost["month_to_date_pct_of_cap"] == pytest.approx(0.01, abs=0.01)
 
 
+def test_owner_sees_their_own_address_as_the_limits_count_it(make_client):
+    """For checking TRUSTED_PROXIES behind a host: only the owner's own address is shown."""
+    client = make_client(ops_passcode="copper-owner-passcode")
+    login(client, "copper-owner-passcode")
+    you = client.get("/api/ops/summary", headers={"X-Forwarded-For": "198.51.100.7"}).json()["you"]
+    # No trusted proxies: the forged header is ignored, and the counted address is the peer's.
+    assert you == {
+        "address_counted": "testclient",
+        "connected_from": "testclient",
+        "forwarded_header_used": False,
+        "trusted_proxies": "(none)",
+    }
+
+
 def test_cost_counts_copperline_support_too(make_client):
     """The estimate covers both agents, the same calls the daily AI budget counts."""
     client = make_client(ops_passcode="copper-owner-passcode")
