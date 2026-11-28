@@ -886,7 +886,7 @@ dialog li { margin-bottom: 6px; }
 @media (max-width: 760px) {
   .brand, .btn, .card-actions .btn, .chip, .switch, .watch-trade, .segmented .seg, select,
   input[type="text"], input[type="password"], input:not([type]), textarea { min-height: 44px; }
-  .watch-remove { width: 44px; min-height: 44px; }
+  .watch-remove, .toast-close { width: 44px; min-width: 44px; min-height: 44px; }
   .details-link, #contact-list a {
     display: inline-flex; align-items: center; min-height: 44px; min-width: 44px;
   }

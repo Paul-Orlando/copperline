@@ -13,6 +13,10 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from app import support
+from app.db import connect
+from app.main import app
+from app.settings import get_settings
 from tests.browser.conftest import DESKTOP, PHONE, Visitor, axe_violations
 
 pytestmark = pytest.mark.browser
@@ -32,6 +36,15 @@ SMALL_TARGETS = """
 """
 
 FOCUSED = "document.activeElement && document.activeElement.id"
+
+
+def answer_due_cases() -> None:
+    """What the simulator loop does every second: the simulated team replies to due cases."""
+    conn = connect(app.dependency_overrides[get_settings]().db_path)
+    try:
+        support.answer_due(conn)
+    finally:
+        conn.close()
 
 
 def no_small_targets(page: Page) -> None:
@@ -123,7 +136,13 @@ def test_first_time_investor_on_a_throttled_phone(browser, base_url):
     expect(page.locator("#case-message")).to_contain_text(
         re.compile(r"Case CL-\d{4}-\d{4} opened"), timeout=30_000
     )
+    # The simulated team reply arrives as a toast; its Dismiss button is a touch target too.
+    answer_due_cases()
+    toast = page.locator(".toast").last
+    expect(toast).to_contain_text("Simulated reply on case CL-", timeout=30_000)
     no_small_targets(page)
+    toast.get_by_role("button", name="Dismiss").tap()
+    expect(page.locator(".toast")).to_have_count(0)
     assert v.errors == []
     v.close()
 
