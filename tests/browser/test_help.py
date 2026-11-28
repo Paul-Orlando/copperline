@@ -4,6 +4,7 @@ callback, a support chat handoff, the screen's content, and axe in both themes a
 import re
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 
 from app import support
@@ -118,13 +119,27 @@ def test_support_chat_handoff(visitor):
     box = page.get_by_role("textbox", name="Message Copperline Support")
     box.fill("Open a case: my order disappeared")
     expect(box).to_be_focused()
-    # The message must actually go out and succeed (this failed once in CI with no reply shown;
-    # if it fails again, the status and body say whether it was sent and what came back).
-    with page.expect_response(
-        lambda r: r.url.endswith("/api/support/messages") and r.request.method == "POST"
-    ) as sent:
-        box.press("Enter")
-    assert sent.value.status == 200, f"{sent.value.status}: {sent.value.text()[:500]}"
+    # The message must go out and succeed. This has failed in CI with no reply shown, so the test
+    # says which step failed: the request not sent, no response, or an error response.
+    state = page.evaluate(
+        "({value: document.getElementById('support-input').value,"
+        " sendDisabled: document.getElementById('support-send').disabled,"
+        " focused: document.activeElement && document.activeElement.id})"
+    )
+    is_message = lambda r: r.url.endswith("/api/support/messages") and r.method == "POST"  # noqa: E731
+    try:
+        with page.expect_request(is_message, timeout=10_000) as request_info:
+            box.press("Enter")
+    except PlaywrightTimeout as exc:
+        after = page.evaluate(
+            "({value: document.getElementById('support-input').value,"
+            " sendDisabled: document.getElementById('support-send').disabled,"
+            " focused: document.activeElement && document.activeElement.id})"
+        )
+        raise AssertionError(f"Enter sent no request. Before: {state}. After: {after}.") from exc
+    response = request_info.value.response()  # waits for the answer
+    assert response is not None, f"Request sent but no response (before Enter: {state})"
+    assert response.status == 200, f"{response.status}: {response.text()[:500]}"
     reply = page.locator("#support-log .msg-copper").last
     expect(reply).to_contain_text(re.compile(r"Your case reference is CL-\d{4}-\d{4}"))
     expect(page.locator("#cases-list .case-item").first).to_contain_text("my order disappeared")

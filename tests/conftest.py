@@ -18,7 +18,9 @@ def pytest_runtest_logreport(report):
     if os.environ.get("GITHUB_ACTIONS") != "true" or not report.failed:
         return
     path, line, _ = report.location
-    message = str(report.longrepr)[-1500:]
+    # The error, then the end of anything the test printed or logged (server errors land there).
+    captured = "\n".join(f"--- {name} ---\n{text}" for name, text in report.sections)
+    message = str(report.longrepr)[-1500:] + ("\n" + captured[-1500:] if captured else "")
     escaped = message.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
     print(f"\n::error file={path},line={(line or 0) + 1},title={report.nodeid}::{escaped}")
 
