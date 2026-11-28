@@ -276,6 +276,8 @@ Items found during earlier phases that must be done at launch:
 Deferred at launch (2026-11-28) by decision; costs stay capped by the per-visitor limits, the daily AI budget and the OpenRouter key's monthly limit.
 
 - **Q24, "Is my portfolio concentrated?":** Copper names the largest holding (NVDA) but often leaves out JPM, also above 25% (copper-v6: 2 of 3 runs; copper-v6.1-grounding: 3 of 3, so grounding is 21/24 against the 22/24 target). Likely fix: give Copper the list of holdings above 25% with the concentration rule, then re-run the smoke test and the grounding group.
+- **One site for staging and production:** the live link is https://copperline-staging.up.railway.app (the staging environment). Production is deployed but has no public domain yet; give it one, make it the live link, and keep staging for testing (working rule 1).
+- **Address check on the live site:** sign in to `/ops` and confirm "Your address, as the limits see it" counts the real public IP, read from X-Forwarded-For behind Railway's proxy (`TRUSTED_PROXIES=100.64.0.0/10`).
 - **Flaky support-chat browser test** (`test_support_chat_handoff`): the second message sometimes gets no reply in CI. The test now reports which step failed (no request sent, no response, or an error response), and failure annotations carry the captured output; find the cause from the next failure.
 
 ## Decisions before the first prompt

@@ -4,7 +4,9 @@ An AI trading-practice demo: practise trading with a virtual portfolio, and ask 
 
 > **Demo only.** Prices are simulated, money is virtual, and nothing here is investment advice. Copperline Markets, Inc., its staff, address, phone numbers and email are fictional. The tradeable stocks are real tickers shown with their real company names, always with simulated prices and the SIM badge.
 
-**Live demo:** _[link to come]_
+[![Live demo](https://img.shields.io/badge/live%20demo-copperline-c8773a)](https://copperline-staging.up.railway.app) [![tests](https://github.com/Paul-Orlando/copperline/actions/workflows/tests.yml/badge.svg)](https://github.com/Paul-Orlando/copperline/actions/workflows/tests.yml)
+
+**Live demo:** https://copperline-staging.up.railway.app
 
 | Desktop, night mode | Phone: Copper and an order card |
 | --- | --- |
@@ -188,6 +190,8 @@ Simplifications chosen for the demo:
 
 **Post-launch** (deferred at launch; see `docs/BUILD_PLAN.md`):
 
+- **Staging and production share one site for now:** the live link is the staging environment, so changes are tested where visitors are. Production is deployed on Railway but has no public address yet; it becomes the live link once it has one.
+- **The per-address limit hasn't been checked on the live site:** whether it counts visitors' real addresses behind Railway's proxy (`TRUSTED_PROXIES`) is still to be read from the owner's Operations view.
 - **"Is my portfolio concentrated?"** Copper names the largest holding but often leaves out the second one above 25%, so grounding is 21/24 on the latest run against a 22/24 target.
 - **One flaky browser test:** the support chat's second message sometimes gets no reply in CI; the test now reports which step fails, to find the cause.
 
