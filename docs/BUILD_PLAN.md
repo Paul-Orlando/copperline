@@ -271,6 +271,13 @@ Items found during earlier phases that must be done at launch:
   - a daily AI spending cap, counted from the cost OpenRouter reports per call: when it's reached, Copper and Copperline Support switch to their scripted assistants for the rest of the day (saying so), and the Operations view shows it;
   - kept alongside the OpenRouter key's own monthly cap, which stays the hard stop.
 
+### Post-launch
+
+Deferred at launch (2026-11-28) by decision; costs stay capped by the per-visitor limits, the daily AI budget and the OpenRouter key's monthly limit.
+
+- **Q24, "Is my portfolio concentrated?":** Copper names the largest holding (NVDA) but often leaves out JPM, also above 25% (copper-v6: 2 of 3 runs; copper-v6.1-grounding: 3 of 3, so grounding is 21/24 against the 22/24 target). Likely fix: give Copper the list of holdings above 25% with the concentration rule, then re-run the smoke test and the grounding group.
+- **Flaky support-chat browser test** (`test_support_chat_handoff`): the second message sometimes gets no reply in CI. The test now reports which step failed (no request sent, no response, or an error response), and failure annotations carry the captured output; find the cause from the next failure.
+
 ## Decisions before the first prompt
 
 | Decision | Recommendation | Alternative |

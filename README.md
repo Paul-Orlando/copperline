@@ -186,6 +186,11 @@ Simplifications chosen for the demo:
 - **The evaluation uses frozen prices** and one test portfolio; the simulated user test uses a scripted stand-in for the model and Chromium's phone emulation, not real assistive technology or real phones.
 - **The grader matches phrases** for refusals and redirects, so a correct answer in unexpected words can fail (each widening is logged in `eval/SCORING_CHANGES.md`).
 
+**Post-launch** (deferred at launch; see `docs/BUILD_PLAN.md`):
+
+- **"Is my portfolio concentrated?"** Copper names the largest holding but often leaves out the second one above 25%, so grounding is 21/24 on the latest run against a 22/24 target.
+- **One flaky browser test:** the support chat's second message sometimes gets no reply in CI; the test now reports which step fails, to find the cause.
+
 ## Credits
 
 - Built with [FastAPI](https://fastapi.tiangolo.com/), [uv](https://docs.astral.sh/uv/), SQLite and plain HTML, CSS and JavaScript.
