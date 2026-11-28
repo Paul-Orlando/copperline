@@ -1,0 +1,23 @@
+{
+  "label": "copper-v6.1-grounding",
+  "agent": "ai",
+  "model": "openai/gpt-oss-120b",
+  "runs": 3,
+  "started_at": "2026-11-28T10:51:35+00:00",
+  "filters": {
+    "group": "grounding",
+    "only": null,
+    "limit": null
+  },
+  "built_features": [
+    "analytics",
+    "auto_execute",
+    "market_events",
+    "none",
+    "order_cards",
+    "orders_alerts",
+    "support_agent"
+  ],
+  "prompt_version": "copper-v4.1",
+  "provider_setting": "cerebras"
+}

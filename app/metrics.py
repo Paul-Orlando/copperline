@@ -116,25 +116,57 @@ def _ratio_pct(part: Decimal, whole: Decimal) -> Decimal:
     return part / whole * HUNDRED if whole else ZERO
 
 
+@dataclass(frozen=True)
+class TodaysTrades:
+    """One ticker's fills since the day's opening prices: net shares bought (sales negative)
+    and net cash spent (sale proceeds negative)."""
+
+    shares: Decimal = ZERO
+    cash: Decimal = ZERO
+
+
+def _day_change(
+    quantity: Decimal, price: Decimal, open_price: Decimal, today: TodaysTrades
+) -> Decimal:
+    """How much one ticker changed the portfolio's value today, as brokers count it: shares held
+    at the open count from the opening price, shares bought today from their purchase price, and
+    shares sold today up to their sale price. (Value now, less the value at the open, less the
+    cash put in today.)"""
+    held_at_open = quantity - today.shares
+    return quantity * price - held_at_open * open_price - today.cash
+
+
 def compute(
     holdings: Holdings,
     prices: Mapping[str, Decimal],
     opens: Mapping[str, Decimal] | None = None,
+    today: Mapping[str, TodaysTrades] | None = None,
 ) -> PortfolioMetrics:
-    """`opens` are the day's opening prices; day change is how much today's moves since the open
-    changed the value of the shares held now (zero if no opening prices are given)."""
+    """`opens` are the day's opening prices and `today` each ticker's trades since then. Day
+    change is how much the portfolio's value changed today (zero if no opening prices are
+    given): a position bought today counts from its purchase price, not the open."""
     cash = dec(holdings.cash)
+    today = today or {}
     rows = []
     for pos in holdings.positions:
         quantity, avg_cost, price = dec(pos.quantity), dec(pos.avg_cost), dec(prices[pos.ticker])
         value = quantity * price
         basis = quantity * avg_cost
-        day = quantity * (price - dec(opens[pos.ticker])) if opens else ZERO
+        day = ZERO
+        if opens:
+            trades = today.get(pos.ticker, TodaysTrades())
+            day = _day_change(quantity, price, dec(opens[pos.ticker]), trades)
         rows.append((pos, quantity, avg_cost, price, value, basis, day))
 
     positions_value = sum((r[4] for r in rows), ZERO)
     cost_basis = sum((r[5] for r in rows), ZERO)
     day_change = sum((r[6] for r in rows), ZERO)
+    if opens:
+        # Tickers sold out today still moved today's value (from the open to the sale).
+        held = {pos.ticker for pos in holdings.positions}
+        for ticker, trades in today.items():
+            if ticker not in held:
+                day_change += _day_change(ZERO, ZERO, dec(opens[ticker]), trades)
     total = cash + positions_value
 
     positions = []

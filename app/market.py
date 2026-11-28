@@ -265,6 +265,12 @@ class Market:
         with self._lock:
             return {s: cents(h[0][1]) for s, h in self._history.items()}
 
+    def day_started(self) -> float:
+        """When "today" began, in unix seconds: the earliest first point of the 1-day histories
+        (the moment the opening prices are from)."""
+        with self._lock:
+            return float(min(h[0][0] for h in self._history.values()))
+
     def quote(self, symbol: str) -> dict:
         """One ticker's quote: price, today's open and change, name and sector."""
         symbol = normalize(symbol)

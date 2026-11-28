@@ -7,10 +7,11 @@ rejected or left open by app/orders.py) counts against the hourly trade limit.
 
 import sqlite3
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from app import metrics, risk
-from app.db import ago, now_iso, transaction
+from app.db import ago, iso, now_iso, transaction
 from app.market import Market
 from app.money import cents, dec, fmt_money, shares
 from app.portfolio import load_holdings
@@ -213,9 +214,32 @@ def mark_source(conn: sqlite3.Connection, user_id: str, order_id: int, source: s
     )
 
 
+def todays_trades(
+    conn: sqlite3.Connection, user_id: str, since: float
+) -> dict[str, metrics.TodaysTrades]:
+    """Net shares and net cash per ticker from this visitor's fills since `since` (unix seconds),
+    for day change: buys add shares and cash spent, sales take them away."""
+    totals: dict[str, list[Decimal]] = {}
+    for r in conn.execute(
+        "SELECT ticker, side, quantity, cost FROM orders WHERE user_id = ? AND status = 'filled' "
+        "AND COALESCE(updated_at, created_at) >= ?",
+        (user_id, iso(datetime.fromtimestamp(since, UTC))),
+    ):
+        sign = Decimal(1) if r["side"] == "buy" else Decimal(-1)
+        shares_, cash = totals.setdefault(r["ticker"], [Decimal(0), Decimal(0)])
+        totals[r["ticker"]] = [shares_ + sign * dec(r["quantity"]), cash + sign * dec(r["cost"])]
+    return {t: metrics.TodaysTrades(shares=s, cash=c) for t, (s, c) in totals.items()}
+
+
 def portfolio_metrics(conn: sqlite3.Connection, market: Market, user_id: str):
-    """This visitor's portfolio figures at current prices."""
-    return metrics.compute(load_holdings(conn, user_id), market.prices(), market.opens())
+    """This visitor's portfolio figures at current prices, with today's change counted from the
+    open for shares held then and from the purchase price for shares bought today."""
+    return metrics.compute(
+        load_holdings(conn, user_id),
+        market.prices(),
+        market.opens(),
+        todays_trades(conn, user_id, market.day_started()),
+    )
 
 
 def recent_fills(conn: sqlite3.Connection, user_id: str, limit: int = 100) -> list[dict]:
