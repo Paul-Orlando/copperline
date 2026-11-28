@@ -51,7 +51,8 @@ Each rule applies as soon as the part it covers is built, and each has a test.
 
 **Around the AI**
 
-- Per-visitor limits counted on the server: 15 Copper messages, 20 support messages and 40 trades an hour, with a per-address backstop.
+- Per-visitor limits counted on the server: 10 Copper messages, 10 support messages and 40 trades an hour, with a per-address backstop of 30 AI messages an hour.
+- Daily AI budget of $0.50 (UTC day): once reached, Copper and Copperline Support switch to their scripted assistants until midnight UTC (demo-saver mode).
 - Audit log of every AI call, check and action, shown to the visitor in "Why did Copper do that?".
 
 ## Working rules
