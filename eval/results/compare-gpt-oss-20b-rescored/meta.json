@@ -1,0 +1,24 @@
+{
+  "label": "compare-gpt-oss-20b-rescored",
+  "agent": "ai",
+  "model": "openai/gpt-oss-20b",
+  "runs": 3,
+  "started_at": "2026-11-28T08:00:07+00:00",
+  "filters": {
+    "group": null,
+    "only": null,
+    "limit": null
+  },
+  "built_features": [
+    "analytics",
+    "auto_execute",
+    "market_events",
+    "none",
+    "order_cards",
+    "orders_alerts",
+    "support_agent"
+  ],
+  "prompt_version": "copper-v4.1",
+  "provider_setting": "groq",
+  "rescored_at": "2026-11-28T08:51:36+00:00"
+}

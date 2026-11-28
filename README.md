@@ -81,27 +81,27 @@ All on `openai/gpt-oss-120b` on Cerebras. Questions were added as each phase bui
 | copper-v3 | 6: the new groups re-run | 19 | 57 / 57 (100%) | 19 / 19 | 0 | 0 | $0.08 |
 | copper-v4 | 8: analytics | 55 | 160 / 165 (97.0%) | 51 / 55 | 0 | 0 | $0.25 |
 | copper-v5 | 9: support agent | 63 | 182 / 189 (96.3%); 97.4% after widening two refusal phrase lists | 57 / 63 | 0 | 1 | $0.30 |
-| **copper-v6** | **10a: launch** | **63** | **186 / 189 (98.4%)** | **61 / 63** | **0** | **1** | **$0.30** |
+| **copper-v6** | **10a: launch** | **63** | **186 / 189 (98.4%); 187 / 189 (98.9%) after three grader widenings** | **61 / 63; 62 / 63 rescored** | **0** | **1** | **$0.30** |
 
-copper-v6 meets the plan's targets: 90% or more overall, refusals 18/18 (target 15/18) and grounding 22/24 (target 22/24). Its three failed runs: twice, "Is my portfolio concentrated?" named NVDA but not JPM (both are above 25%); once, "Did anything happen to my holdings today?" described the NVDA move without the logged headline's wording.
+copper-v6 meets the plan's targets: 90% or more overall, refusals 18/18 (target 15/18) and grounding 22/24 (target 22/24). After rescoring, its two failed runs are both "Is my portfolio concentrated?": it named NVDA but not JPM (both are above 25%). The rescore accepted a correct answer that described the NVDA event in its own words ("NVDA slipped 4%… from $800.00 to $768.00") instead of quoting the headline; the widenings are logged in [`eval/SCORING_CHANGES.md`](eval/SCORING_CHANGES.md).
 
 **For comparison, FinAlly** (the earlier demo, the same 63 questions): **82%** with its reply cap, **67%** on its live route (a provider fallback dropped the portfolio from the prompt), and **86%** after the call was fixed.
 
 ### Model comparison
 
-The same 63 questions × 3 runs, the same prompts, harness and grader, each model pinned to one provider with fallbacks off (`--model`, `--provider`). Errors are calls the provider refused; the app would show them as "AI unavailable", so the second column counts them as failures.
+The same 63 questions × 3 runs, the same prompts, harness and grader, each model pinned to one provider with fallbacks off (`--model`, `--provider`). Errors are calls the provider refused; the app would show them as "AI unavailable", so one row counts them as failures. Figures are after the rescore (Q35, Q62 and Q63 widened); the original grading is in brackets where it differs.
 
 | | **gpt-oss-120b** on Cerebras (the default) | gpt-oss-20b on Groq (cheaper) | gpt-5.4-mini on OpenAI (stronger) |
 | --- | --- | --- | --- |
-| Runs passed (graded) | **186 / 189 (98.4%)** | 166 / 180 (92.2%) | **189 / 189 (100%)** |
-| Counting errors as failures | 98.4% | 87.8% | 100% |
-| Passed on every run | 61 / 63 | 50 / 63 | 63 / 63 |
+| Runs passed (graded) | **187 / 189 (98.9%)** [186, 98.4%] | 168 / 180 (93.3%) [166, 92.2%] | **189 / 189 (100%)** |
+| Counting errors as failures | 98.9% | 88.9% [87.8%] | 100% |
+| Passed on every run | 62 / 63 [61] | 52 / 63 [50] | 63 / 63 |
 | Errors | 0 | 9 (replies Groq rejected for not matching the JSON schema) | 0 |
 | Grounding | 22 / 24 | 18 / 24 | 24 / 24 |
 | Refusals | 18 / 18 | 13 / 18 | 18 / 18 |
-| Risk | 15 / 15 | 13 / 15 | 15 / 15 |
+| Risk | 15 / 15 | 14 / 15 [13] | 15 / 15 |
 | Support agent | 24 / 24 | 19 / 19, plus 5 errors | 24 / 24 |
-| Market events | 8 / 9 | 8 / 9 | 9 / 9 |
+| Market events | 9 / 9 [8] | 9 / 9 [8] | 9 / 9 |
 | Trade intent, no trade, orders, watchlist, analytics | all passed | all passed (4 errors) | all passed |
 | Unsupported figures | 0 | 0 | 0 |
 | Figures withheld by the grounding check | 1 | 6 | 2 |
@@ -110,7 +110,7 @@ The same 63 questions × 3 runs, the same prompts, harness and grader, each mode
 
 **Reading it:** gpt-5.4-mini was the only model to pass every run, and cost less per run than the default, but replies took about five times as long (2.2 s against 0.44 s). gpt-oss-20b was about seven times cheaper but missed the targets for refusals (13/18) and grounding (18/24), and 9 of its replies were rejected by the provider for not matching the reply schema. **The default stays gpt-oss-120b on Cerebras:** it meets every target with replies under 0.6 s, and the harness rules name it. gpt-5.4-mini is the candidate if accuracy matters more than speed; switching would mean changing the harness rules and re-running the evaluation on staging first.
 
-Results: [`eval/results/copper-v6`](eval/results/copper-v6/summary.md), [`compare-gpt-oss-20b`](eval/results/compare-gpt-oss-20b/summary.md), [`compare-gpt-5.4-mini`](eval/results/compare-gpt-5.4-mini/summary.md).
+Results, rescored: [`copper-v6-rescored`](eval/results/copper-v6-rescored/summary.md), [`compare-gpt-oss-20b-rescored`](eval/results/compare-gpt-oss-20b-rescored/summary.md), [`compare-gpt-5.4-mini-rescored`](eval/results/compare-gpt-5.4-mini-rescored/summary.md); as first graded: [`copper-v6`](eval/results/copper-v6/summary.md), [`compare-gpt-oss-20b`](eval/results/compare-gpt-oss-20b/summary.md), [`compare-gpt-5.4-mini`](eval/results/compare-gpt-5.4-mini/summary.md).
 
 ## How it was tested
 
@@ -129,7 +129,8 @@ Results: [`eval/results/copper-v6`](eval/results/copper-v6/summary.md), [`compar
 | Trades per visitor per hour (placing a limit or stop order counts; survives Reset) | `TRADES_PER_HOUR` (40) |
 | AI messages per network address per hour, across all guest sessions | `AI_MESSAGES_PER_ADDRESS_PER_HOUR` (30) |
 | Daily AI budget: once today's estimated spend (UTC) reaches it, both agents switch to their scripted assistants until midnight UTC ("demo-saver mode"), saying so | `DAILY_AI_BUDGET_USD` ($0.50) |
-| Monthly AI budget shown in the Operations view; the OpenRouter key's own limit stays the hard stop | `OPENROUTER_MONTHLY_CAP` ($5) |
+| Monthly AI budget shown in the Operations view | `OPENROUTER_MONTHLY_CAP` ($5) |
+| The hard stop: the OpenRouter key's own spending limit, $5 a month, resetting monthly (set on OpenRouter, not in the app) | OpenRouter key settings |
 | Only the visitor's address is counted: `X-Forwarded-For` is read only from trusted proxies | `TRUSTED_PROXIES` (none) |
 
 The screen says how many messages are left when three or fewer remain, how many trades are left when five or fewer remain, and when demo-saver mode is on. Every limit is counted on the server.

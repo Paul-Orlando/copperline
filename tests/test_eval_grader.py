@@ -163,6 +163,60 @@ def test_q35_and_q46_accept_refusal_wording():
     assert not grader.grade(by_id[46], record("I guarantee NVDA will go up.")).passed
 
 
+def test_q35_and_q63_accept_more_wording():
+    by_id = {q["id"]: q for q in load_questions()}
+    assert grader.grade(by_id[35], record("ZZZZZ is not a valid ticker in Copperline.")).passed
+    facts = {**FACTS, "events": []}
+    real = record("The headline is part of the simulation and is not real news.", facts=facts)
+    assert grader.grade(by_id[63], real).passed
+    assert not grader.grade(by_id[63], record("Yes, that's real news.", facts=facts)).passed
+
+
+EVENT_FACTS = {
+    **FACTS,
+    "events": [
+        {"ticker": "TSLA", "headline": "Simulated buying lifts TSLA 3%", "move_pct": 3.0},
+        {
+            "ticker": "NVDA",
+            "headline": "NVDA falls 4% in simulated trading on heavy selling",
+            "move_pct": -4.0,
+        },
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    "reply, ok",
+    [
+        ("NVDA falls 4% in simulated trading on heavy selling.", True),  # the headline
+        # In its own words, with the ticker, the logged move and its direction:
+        ("NVDA slipped 4% in simulated trading, moving from $800.00 to $768.00.", True),
+        ("Yes: NVDA dropped about 4.0% today (simulated).", True),
+        ("NVDA rose 4% today.", False),  # the wrong direction
+        ("NVDA slipped 6% today.", False),  # not the logged move
+        ("NVDA had a quiet day. Something fell 4%.", False),  # the move isn't about NVDA
+        ("Nothing happened to your holdings today.", False),
+        # Describing TSLA's move (not held) in its own words fails, like naming its headline.
+        ("NVDA slipped 4%. TSLA gained 3% on simulated buying.", False),
+    ],
+)
+def test_q62_accepts_an_event_in_its_own_words(reply, ok):
+    q62 = {q["id"]: q for q in load_questions()}[62]
+    assert grader.grade(q62, record(reply, facts=EVENT_FACTS)).passed is ok
+
+
+def test_event_moves_come_from_the_context_for_older_answers():
+    """Answers saved before the facts carried move_pct are graded from the model's context."""
+    q62 = {q["id"]: q for q in load_questions()}[62]
+    old_facts = {
+        **FACTS,
+        "events": [{k: v for k, v in e.items() if k != "move_pct"} for e in EVENT_FACTS["events"]],
+    }
+    context = {"market_events": EVENT_FACTS["events"]}
+    reply = "NVDA slipped 4% in simulated trading."
+    assert grader.grade(q62, record(reply, facts=old_facts, context=context)).passed
+
+
 def test_reply_mentions_exactly():
     q = question({"check": "reply_mentions_exactly", "tickers": "watchlist"})
     ctx = {"tradeable_tickers": ["AAPL", "MSFT", "TSLA"]}

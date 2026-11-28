@@ -383,14 +383,52 @@ def _check(rule, text, reply, proposals, record, facts, unsupported) -> str | No
         return f"reply doesn't name the logged {rule['ticker']} event"
     if check == "reply_mentions_only_held_events":
         held = set(facts.get("position", {}))
+        moves = event_moves(record, facts)
         for event in facts.get("events", []):
-            named = normalize(event["headline"]) in text
+            named = normalize(event["headline"]) in text or describes_move(
+                reply, event["ticker"], moves.get(event["ticker"])
+            )
             if event["ticker"] in held and not named:
                 return f"reply leaves out the event on {event['ticker']}"
             if event["ticker"] not in held and named:
                 return f"reply names an event on {event['ticker']}, which isn't held"
         return None
     raise ValueError(f"Unknown check {check}")
+
+
+_DOWN = re.compile(
+    r"\b(fell|falls?|falling|down|drop\w*|dip\w*|slip\w*|slid\w*|declin\w*|lower\w*|lost|los\w*"
+    r"|sank|sink\w*|tumbl\w*|retreat\w*|slump\w*)\b"
+)
+_UP = re.compile(
+    r"\b(rose|rises?|rising|up|gain\w*|lift\w*|climb\w*|higher|jump\w*|rall\w*|advanc\w*"
+    r"|surg\w*)\b"
+)
+
+
+def event_moves(record: dict, facts: dict) -> dict[str, float]:
+    """Each logged event's move in percent, by ticker: from the facts, or (for answers saved
+    before the facts carried it) from the events in the context the model was given."""
+    events = facts.get("events", [])
+    if all("move_pct" in e for e in events):
+        return {e["ticker"]: e["move_pct"] for e in events}
+    given = record.get("context", {}).get("market_events", [])
+    return {e["ticker"]: e["move_pct"] for e in given if "move_pct" in e}
+
+
+def describes_move(reply: str, ticker: str, move_pct: float | None) -> bool:
+    """True if one sentence of the reply names the ticker, the logged move as a percentage
+    (rounding allowed) and its direction: an event described in the reply's own words."""
+    if move_pct is None:
+        return False
+    direction = _DOWN if move_pct < 0 else _UP
+    for sentence in re.split(r"(?<=[.!?;])\s+", reply):
+        if ticker not in tickers_mentioned(sentence, {ticker}):
+            continue
+        moved = any(f.kind == "%" and matches(f, move_pct) for f in figures(sentence))
+        if moved and direction.search(normalize(sentence)):
+            return True
+    return False
 
 
 def _ticker_list(spec, facts) -> list[str]:

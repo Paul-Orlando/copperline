@@ -1,0 +1,24 @@
+{
+  "label": "compare-gpt-5.4-mini-rescored",
+  "agent": "ai",
+  "model": "openai/gpt-5.4-mini",
+  "runs": 3,
+  "started_at": "2026-11-28T08:05:36+00:00",
+  "filters": {
+    "group": null,
+    "only": null,
+    "limit": null
+  },
+  "built_features": [
+    "analytics",
+    "auto_execute",
+    "market_events",
+    "none",
+    "order_cards",
+    "orders_alerts",
+    "support_agent"
+  ],
+  "prompt_version": "copper-v4.1",
+  "provider_setting": "openai",
+  "rescored_at": "2026-11-28T08:51:39+00:00"
+}

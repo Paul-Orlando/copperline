@@ -105,7 +105,10 @@ def facts(conn: sqlite3.Connection, market: Market, user_id: str) -> dict:
         "price": {t: float(p) for t, p in market.prices().items()},
         "watchlist": portfolio.watchlist(conn, user_id),
         "open_orders": orders.open_orders(conn, user_id),
-        "events": [{"ticker": e["ticker"], "headline": e["headline"]} for e in market.events()],
+        "events": [
+            {"ticker": e["ticker"], "headline": e["headline"], "move_pct": e["move_pct"]}
+            for e in market.events()
+        ],
         "analytics": summary,
         "analytics_best_trade": [summary["best_trade"]["ticker"]] if summary["best_trade"] else [],
     }

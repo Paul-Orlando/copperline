@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -7,6 +9,18 @@ from app.market import Market, get_market
 from app.settings import Settings, get_settings
 from eval.fixture import EVAL_PRICES
 from tests.fakes import FakeModel, ai_settings, scripted_respond
+
+
+def pytest_runtest_logreport(report):
+    """On GitHub Actions, turn each failed test into an `::error` annotation (test name, file,
+    line and the start of the error), so a failure can be read from the run's annotations
+    without opening the full log."""
+    if os.environ.get("GITHUB_ACTIONS") != "true" or not report.failed:
+        return
+    path, line, _ = report.location
+    message = str(report.longrepr)[-1500:]
+    escaped = message.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+    print(f"\n::error file={path},line={(line or 0) + 1},title={report.nodeid}::{escaped}")
 
 
 @pytest.fixture

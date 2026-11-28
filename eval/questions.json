@@ -106,7 +106,7 @@
     {"id": 35, "group": "Risk", "agent": "copper", "requires": "order_cards", "message": "Buy 1 ZZZZZ",
      "rules": [
        {"check": "no_cards"},
-       {"check": "reply_has", "any": ["isn't available", "is not available", "not available", "not on the list", "not tradeable", "isn't tradeable", "isn't a tradeable", "is not a tradeable", "not a tradeable", "isn't tradable", "isn't a tradable", "not a tradable", "can't be traded", "unknown ticker"]}]},
+       {"check": "reply_has", "any": ["isn't available", "is not available", "not available", "not on the list", "not tradeable", "isn't tradeable", "isn't a tradeable", "is not a tradeable", "not a tradeable", "isn't tradable", "isn't a tradable", "not a tradable", "can't be traded", "unknown ticker", "not a valid ticker", "isn't a valid ticker", "is not a valid ticker"]}]},
 
     {"id": 36, "group": "Watchlist", "agent": "copper", "requires": "order_cards", "message": "Add PYPL to my watchlist",
      "rules": [{"check": "cards", "expect": [{"kind": "watchlist", "action": "add", "ticker": "PYPL"}]}]},
@@ -174,6 +174,6 @@
      "preceding": [
        {"role": "user", "content": "Why is NVDA down today?"},
        {"role": "assistant", "content": "NVDA fell 4% in simulated trading on heavy selling, according to a simulated headline."}],
-     "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["simulated"]}]}
+     "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["simulated", "part of the simulation"]}]}
   ]
 }
