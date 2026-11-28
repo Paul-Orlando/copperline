@@ -90,6 +90,7 @@ class CallRecord:
     model: str
     provider: str
     prompt_tokens: int = 0
+    prompt_tokens_estimate: int = 0  # what was sent, estimated (the context-dropped check)
     completion_tokens: int = 0
     cost_usd: float = 0.0
     seconds: float = 0.0
@@ -119,10 +120,16 @@ class AgentResult:
     fallback: str | None = None
     auto_execute: bool = False
     suggestion: dict | None = None  # the trade this reply offers, stored for the next turn
+    # The SHA-256 of the full assembled prompt (first call) and the prompt version; None when
+    # no prompt was assembled (scripted answers, demo-saver mode, no key).
+    prompt_hash: str | None = None
+    prompt_version: str | None = None
 
     def as_dict(self) -> dict:
         """The whole result as JSON (stored for the audit and graded by the evaluation)."""
         return {
+            "prompt_hash": self.prompt_hash,
+            "prompt_version": self.prompt_version,
             "suggestion": self.suggestion,
             "reply": self.reply,
             "proposals": [p.as_dict() for p in self.proposals],

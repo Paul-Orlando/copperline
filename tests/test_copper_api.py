@@ -1,5 +1,7 @@
 """Copper over HTTP with a fake model: cards, approve and decline, limits, isolation, audit."""
 
+import re
+
 import pytest
 
 from app.copper_api import copper_client
@@ -209,7 +211,10 @@ def test_why_did_copper_do_that(client, copper_model):
     assert "cash $10,000.00" in sections["What Copper was given"]
     assert "Auto-execute was off" in sections["What Copper was given"]
     assert "openai/gpt-oss-120b, served by Cerebras" in sections["The AI call"]
-    assert "1,200 tokens in, 80 out, $0.0004" in sections["The AI call"]
+    tokens_in = copper_model.reported_prompt_tokens[0]
+    assert f"{tokens_in:,} tokens in, 80 out, $0.0004" in sections["The AI call"]
+    assert "prompt tokens were sent" in sections["The AI call"]
+    assert re.search(r"Prompt copper-v[\d.]+, fingerprint [0-9a-f]{12} ", sections["The AI call"])
     assert "Every figure in the reply matched" in sections["Checks"]
     assert "Buy 2 AAPL (about $380.00): declined by you" in sections["Order cards"]
     assert "Copper changed nothing by itself" in sections["What changed"]

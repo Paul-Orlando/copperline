@@ -55,6 +55,8 @@ function render(t) {
       ["Malformed-reply retries", h.json_retries],
       ["Figures withheld", h.withheld_figures],
       ["Fallback replies", h.fallback_replies],
+      ["Data missing before a call (no call made)", h.context_missing],
+      ["Context may have been dropped (reply not shown)", h.context_dropped],
     ]),
     card("Today's AI budget", [
       ["Estimated spend today (UTC)", usd(t.today.ai_spend_usd)],

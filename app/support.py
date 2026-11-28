@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from app import help as content
 from app import limits
 from app.agents.base import AgentResult, Turn
-from app.ai.client import AIClient, describe_calls
+from app.ai.client import AIClient, describe_calls, prompt_lines
 from app.copper_turns import CardError
 from app.db import ago, iso, now_iso, transaction
 from app.market import Market
@@ -412,12 +412,15 @@ def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: Ag
         "refused": result.refused,
         "withheld": result.withheld,
         "fallback": result.fallback,
+        "prompt_hash": result.prompt_hash,
+        "prompt_version": result.prompt_version,
     }
     with transaction(conn):
         conn.execute(
             "UPDATE support_turns SET reply = ?, status = 'done', fallback = ?, model = ?, "
             "provider = ?, prompt_tokens = ?, completion_tokens = ?, cost_usd = ?, seconds = ?, "
-            "actions = ?, audit = ? WHERE id = ? AND user_id = ?",
+            "actions = ?, audit = ?, prompt_hash = ?, prompt_version = ? "
+            "WHERE id = ? AND user_id = ?",
             (
                 result.reply,
                 result.fallback,
@@ -429,6 +432,8 @@ def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: Ag
                 round(sum(c.seconds for c in calls), 3),
                 json.dumps([a.as_dict() for a in result.actions], ensure_ascii=False),
                 json.dumps(audit, ensure_ascii=False),
+                result.prompt_hash,
+                result.prompt_version,
                 turn_id,
                 user_id,
             ),
@@ -505,7 +510,7 @@ def turn_details(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
         "Copperline Support can't trade, change orders or watchlists, reset anything or see "
         "another visitor's data: it has no tools for any of that.",
     ]
-    calls = describe_calls(audit)
+    calls = describe_calls(audit) + prompt_lines(row)
     checks = [c["detail"] for c in audit.get("checks", [])]
     if audit.get("withheld"):
         checks.append(f"Figures withheld from the reply: {', '.join(audit['withheld'])}.")

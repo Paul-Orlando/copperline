@@ -172,7 +172,8 @@ def test_cut_off_reply_counts_as_malformed():
                         "finish_reason": finish,
                     }
                 ],
-                "usage": {"prompt_tokens": 1, "completion_tokens": 1500, "total_tokens": 1501},
+                # A realistic prompt count, so the context check passes (it isn't tested here).
+                "usage": {"prompt_tokens": 1200, "completion_tokens": 1500, "total_tokens": 2700},
             },
         )
 

@@ -29,7 +29,14 @@ from app.agents.base import AgentResult, CallRecord, SupportAction, Turn, as_tur
 from app.agents.context import AUTO_MAX_ORDER, AUTO_MAX_PER_MESSAGE
 from app.agents.copper_prompt import GROUNDING_FEEDBACK
 from app.agents.text import clean, has, tidy_hyphens
-from app.ai.client import AIClient, AIError, MalformedReply
+from app.ai import context_guard
+from app.ai.client import (
+    AIClient,
+    AIError,
+    MalformedReply,
+    fallback_check,
+    require_visitor_data,
+)
 from app.limits import SAVER_SUPPORT
 from app.market import Market
 from app.portfolio import STARTING_CASH
@@ -289,13 +296,8 @@ def handle_message(
         result.reply = f"{lead} {result.reply}"
         result.calls = [*exc.calls, *result.calls]
         result.fallback = exc.kind
-        result.checks.append(
-            {
-                "name": "ai_call",
-                "passed": False,
-                "detail": f"The AI call failed ({exc}); the scripted assistant answered.",
-            }
-        )
+        result.prompt_hash, result.prompt_version = exc.prompt_hash, exc.prompt_version
+        result.checks.append(fallback_check(exc))
         return result
 
 
@@ -444,8 +446,20 @@ class AISupport:
                 messages.append({"role": turn.role, "content": turn.content[:MAX_REPLY_CHARS]})
         messages.append({"role": "user", "content": message})
 
-        result = AgentResult(reply="", context=context)
-        first = self.client.complete_json(messages, REPLY_SCHEMA, "support_reply", validate_reply)
+        result = AgentResult(
+            reply="",
+            context=context,
+            prompt_hash=context_guard.fingerprint(messages),
+            prompt_version=PROMPT_VERSION,
+        )
+        try:
+            require_visitor_data(messages, "support")
+            first = self.client.complete_json(
+                messages, REPLY_SCHEMA, "support_reply", validate_reply
+            )
+        except AIError as exc:
+            exc.prompt_hash, exc.prompt_version = result.prompt_hash, result.prompt_version
+            raise
         result.calls += first.calls
         data = first.data
         given = {"context": context, "visitor": grounding.numbers_typed(message)}

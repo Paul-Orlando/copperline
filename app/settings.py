@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     openrouter_reasoning_effort: str = "low"
     openrouter_max_tokens: int = 1500
     openrouter_timeout: float = 30
+    # A reply whose reported prompt tokens are below this share of the estimate of what was
+    # sent isn't shown (context may have been dropped; app/ai/context_guard.py).
+    context_min_token_ratio: float = Field(default=0.6, gt=0, le=1)
     demo_mode: bool = True
     # The simulator is shared by every visitor, so its speed is a server setting: 1 is real
     # time, 5 moves prices five times as fast (and brings market events five times as often).

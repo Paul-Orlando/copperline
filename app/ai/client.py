@@ -11,6 +11,8 @@ Harness rules (CLAUDE.md, "The AI call"), each tested in tests/test_ai_client.py
 - Model, serving provider, tokens, cost and time are logged for every call.
 - A refused or failed call (402, 429, timeout, any provider error) is never retried: it raises
   `AIError` with a `kind`, and the caller shows the fallback.
+- A reply whose reported prompt tokens are far below the estimate of what was sent (context
+  may have been dropped, app/ai/context_guard.py) is never shown: it raises AIError too.
 """
 
 import json
@@ -23,6 +25,7 @@ import httpx
 import openai
 
 from app.agents.base import CallRecord, ProviderError
+from app.ai import context_guard
 from app.settings import Settings
 
 logger = logging.getLogger("copperline.ai")
@@ -40,6 +43,9 @@ KINDS = {
     "provider": "the provider refused or failed the call",
     "malformed": "the reply wasn't the JSON asked for, twice",
     "budget": "the demo's daily AI budget is used up (demo-saver mode until midnight UTC)",
+    "context_missing": "the visitor's data was missing from the prompt, so no AI call was made",
+    "context_dropped": "context may have been dropped: the provider reported far fewer prompt "
+    "tokens than were sent, so the reply wasn't shown",
 }
 
 
@@ -52,6 +58,9 @@ class AIError(ProviderError):
         self.kind = kind
         self.detail = detail
         self.calls = calls or []
+        # Set by the agent when it had assembled a prompt: stored with the fallback turn.
+        self.prompt_hash: str | None = None
+        self.prompt_version: str | None = None
 
 
 class MalformedReply(ValueError):
@@ -140,6 +149,7 @@ class AIClient:
         """One request, logged; raises AIError on any failure (never retried here)."""
         started = time.perf_counter()
         call = CallRecord(model=self.model, provider="")
+        call.prompt_tokens_estimate = context_guard.estimate_prompt_tokens(options["messages"])
         calls.append(call)
         try:
             response = self._sdk.chat.completions.create(**options)
@@ -166,6 +176,17 @@ class AIClient:
         if error or not response.choices:
             detail = error.get("message", str(error)) if isinstance(error, dict) else str(error)
             raise self._failed(call, started, "provider", detail or "no reply", calls)
+        if usage is None:
+            logger.warning("AI call reported no token usage; the context check couldn't run")
+        elif context_guard.context_dropped(
+            call.prompt_tokens, call.prompt_tokens_estimate, self.settings.context_min_token_ratio
+        ):
+            detail = (
+                f"the provider reported {call.prompt_tokens:,} prompt tokens for about "
+                f"{call.prompt_tokens_estimate:,} sent"
+            )
+            logger.warning("Context may have been dropped (%s); reply not shown", detail)
+            raise self._failed(call, started, "context_dropped", detail, calls)
         choice = response.choices[0]
         logger.info("AI call ok; %s", _call_line(call))
         if choice.finish_reason == "length":
@@ -179,6 +200,46 @@ class AIClient:
         call.error = f"{kind}: {detail}"[:300]
         logger.warning("AI call failed (%s); %s", kind, _call_line(call))
         return AIError(kind, detail[:300], calls)
+
+
+CONTEXT_KINDS = ("context_missing", "context_dropped")
+
+
+def require_visitor_data(messages: list[dict], agent: str) -> None:
+    """Before a call: raise AIError("context_missing") (logged) if the system message lacks
+    the visitor's data block, so no call is made and the scripted assistant answers."""
+    missing = context_guard.missing_data(messages, agent)
+    if missing:
+        logger.warning("No AI call for %s: %s missing from the prompt", agent, missing)
+        raise AIError("context_missing", f"{missing} wasn't in the system message")
+
+
+def fallback_check(exc: AIError, extra: str = "") -> dict:
+    """The audit line when the scripted assistant answered: the context check for the two
+    context kinds, otherwise the failed AI call. `extra` is added at the end."""
+    answered = "the scripted assistant answered."
+    if exc.kind == "context_missing":
+        name, detail = "context", f"Before the call: {exc.detail}, so no AI call was made; "
+    elif exc.kind == "context_dropped":
+        name = "context"
+        detail = (
+            f"After the call: context may have been dropped ({exc.detail}), so the AI's reply "
+            "wasn't shown; "
+        )
+    else:
+        name, detail = "ai_call", f"The AI call failed ({exc}); "
+    return {"name": name, "passed": False, "detail": f"{detail}{answered}{extra}"}
+
+
+def prompt_lines(row) -> list[str]:
+    """The prompt version and fingerprint of a stored turn, for the "Why did ... do that?"
+    views (nothing when no prompt was assembled)."""
+    if not row["prompt_hash"]:
+        return []
+    return [
+        f"Prompt {row['prompt_version']}, fingerprint {row['prompt_hash'][:12]} (a SHA-256 of "
+        "everything sent, stored with this reply)."
+    ]
 
 
 def describe_calls(audit: dict, after_fallback: str = "") -> list[str]:
@@ -197,12 +258,27 @@ def describe_calls(audit: dict, after_fallback: str = "") -> list[str]:
             f"in, {call['completion_tokens']:,} out, ${call['cost_usd']:.4f}, "
             f"{call['seconds']:.1f} s."
         )
+        if call.get("prompt_tokens_estimate"):
+            line += f" About {call['prompt_tokens_estimate']:,} prompt tokens were sent."
         if call.get("error"):
             line += f" Problem: {call['error']}."
         lines.append(line)
     kind = audit.get("fallback")
     if kind == "budget":
         lines.insert(0, f"Demo-saver mode: {KINDS['budget']}, so no AI call was made.")
+    elif kind == "context_missing":
+        lines.insert(
+            0,
+            "Your data (cash, positions and prices) was missing from the prompt, so no AI call "
+            f"was made; the scripted assistant answered{after_fallback}.",
+        )
+    elif kind == "context_dropped":
+        lines.insert(
+            0,
+            "Context may have been dropped: the provider reported far fewer prompt tokens than "
+            "were sent, so the AI's reply wasn't shown and the scripted assistant answered"
+            f"{after_fallback}.",
+        )
     elif kind:
         lines.insert(0, f"The AI was unavailable ({KINDS.get(kind, kind)}){after_fallback}.")
     return lines or ["No AI call was made."]

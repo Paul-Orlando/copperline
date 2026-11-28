@@ -210,6 +210,11 @@ MIGRATIONS = (
     ("users", "reset_at", "TEXT"),
     # The trade a Copper reply offered (JSON), passed to the next turn as last_suggestion.
     ("copper_turns", "suggestion", "TEXT"),
+    # The SHA-256 of the full assembled prompt sent to the AI, and the prompt version.
+    ("copper_turns", "prompt_hash", "TEXT"),
+    ("copper_turns", "prompt_version", "TEXT"),
+    ("support_turns", "prompt_hash", "TEXT"),
+    ("support_turns", "prompt_version", "TEXT"),
 )
 
 

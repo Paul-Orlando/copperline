@@ -15,7 +15,7 @@ from app import limits, orders, portfolio
 from app.agents import copper
 from app.agents.base import AgentResult, Turn
 from app.agents.context import AUTO_MAX_ORDER, AUTO_MAX_PER_MESSAGE
-from app.ai.client import AIClient, describe_calls
+from app.ai.client import AIClient, describe_calls, prompt_lines
 from app.db import now_iso, record_limit_hit, transaction
 from app.limits import Limited  # noqa: F401  (re-exported: the APIs catch it from here)
 from app.market import Market
@@ -140,13 +140,16 @@ def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: Ag
         "fills": result.fills,
         "fallback": result.fallback,
         "auto_execute": result.auto_execute,
+        "prompt_hash": result.prompt_hash,
+        "prompt_version": result.prompt_version,
     }
     now = now_iso()
     with transaction(conn):
         conn.execute(
             "UPDATE copper_turns SET reply = ?, status = 'done', fallback = ?, model = ?, "
             "provider = ?, prompt_tokens = ?, completion_tokens = ?, cost_usd = ?, seconds = ?, "
-            "audit = ?, suggestion = ? WHERE id = ? AND user_id = ?",
+            "audit = ?, suggestion = ?, prompt_hash = ?, prompt_version = ? "
+            "WHERE id = ? AND user_id = ?",
             (
                 result.reply,
                 result.fallback,
@@ -158,6 +161,8 @@ def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: Ag
                 round(sum(c.seconds for c in calls), 3),
                 json.dumps(audit, ensure_ascii=False),
                 json.dumps(result.suggestion) if result.suggestion else None,
+                result.prompt_hash,
+                result.prompt_version,
                 turn_id,
                 user_id,
             ),
@@ -560,6 +565,7 @@ def turn_details(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
     sections.append({"title": "What Copper was given", "items": given})
 
     calls = describe_calls(audit, after_fallback=", so nothing was traded by the AI")
+    calls += prompt_lines(row)
     sections.append({"title": "The AI call", "items": calls})
 
     checks = [c["detail"] for c in audit.get("checks", [])]

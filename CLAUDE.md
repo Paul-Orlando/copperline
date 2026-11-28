@@ -36,6 +36,7 @@ Each rule applies as soon as the part it covers is built, and each has a test.
 - Reply cap of 1,500 tokens and a 30-second timeout; one retry for malformed JSON, no other retries.
 - App labels on every request (Copperline, the site address); provider, tokens and cost logged per call.
 - If OpenRouter refuses a call, the visitor sees "The AI is unavailable right now; nothing was traded" and a scripted assistant handles simple requests.
+- Context guard: no call unless the system message holds the visitor's data (cash, positions, and prices for Copper); a reply whose reported prompt tokens are under 60% of the estimate sent is never shown (scripted fallback, logged, shown in "Why did Copper do that?" and Operations). Each turn stores a SHA-256 of the full prompt and the prompt version.
 
 **What the AI can do**
 

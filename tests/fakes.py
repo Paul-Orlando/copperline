@@ -10,6 +10,7 @@ from collections.abc import Callable
 import httpx
 
 from app.ai.client import AIClient
+from app.ai.context_guard import estimate_prompt_tokens
 from app.settings import Settings
 
 
@@ -86,10 +87,25 @@ def ai_settings(**overrides) -> Settings:
     return Settings(_env_file=None, **values)
 
 
+def realistic_prompt_tokens(body: dict) -> int:
+    """What a real provider reports: about 1.2 times the server's estimate (real calls ran 1.13
+    to 1.24 times it in the evaluation runs), and at least 1,200."""
+    return max(1200, round(1.2 * estimate_prompt_tokens(body["messages"])))
+
+
 class FakeModel:
-    def __init__(self, *queue, respond: Callable[[dict], object] | None = None):
+    def __init__(
+        self,
+        *queue,
+        respond: Callable[[dict], object] | None = None,
+        prompt_tokens: int | Callable[[dict], int] = realistic_prompt_tokens,
+    ):
+        """`prompt_tokens` is what the fake reports as usage: a fixed number, or a function of
+        the request body (by default, a realistic count for what was sent)."""
         self.queue = list(queue)
         self.respond = respond
+        self.prompt_tokens = prompt_tokens
+        self.reported_prompt_tokens: list[int] = []
         self.requests: list[httpx.Request] = []
         self.bodies: list[dict] = []
         self.provider = "Cerebras"
@@ -112,6 +128,8 @@ class FakeModel:
             payload = {"error": {"code": answer.code, "message": answer.message}}
             return httpx.Response(answer.code, json=payload)
         content = answer if isinstance(answer, str) else json.dumps(answer)
+        tokens = self.prompt_tokens(body) if callable(self.prompt_tokens) else self.prompt_tokens
+        self.reported_prompt_tokens.append(tokens)
         return httpx.Response(
             200,
             json={
@@ -128,9 +146,9 @@ class FakeModel:
                     }
                 ],
                 "usage": {
-                    "prompt_tokens": 1200,
+                    "prompt_tokens": tokens,
                     "completion_tokens": 80,
-                    "total_tokens": 1280,
+                    "total_tokens": tokens + 80,
                     "cost": 0.00042,
                 },
             },

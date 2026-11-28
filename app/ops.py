@@ -187,6 +187,16 @@ def totals(conn: sqlite3.Connection, settings: Settings, now: datetime | None = 
     for row in conn.execute("SELECT kind, COUNT(*) AS n FROM limit_hits GROUP BY kind"):
         reached[row["kind"]] = reached.get(row["kind"], 0) + row["n"]
 
+    # Replies the context guard stopped (app/ai/context_guard.py), Copper and Support together.
+    guarded = {"context_missing": 0, "context_dropped": 0}
+    for table in limits.AI_TABLES:
+        for row in conn.execute(
+            f"SELECT fallback, COUNT(*) AS n FROM {table} "  # noqa: S608
+            "WHERE status = 'done' AND fallback IN ('context_missing', 'context_dropped') "
+            "GROUP BY fallback"
+        ):
+            guarded[row["fallback"]] += row["n"]
+
     def ai_cost(prefix: str) -> float:
         """Estimated AI cost of Copper and Copperline Support together, for a day or a month
         (a created_at prefix), the same calls the daily budget counts."""
@@ -241,6 +251,9 @@ def totals(conn: sqlite3.Connection, settings: Settings, now: datetime | None = 
             "fallback_replies": count(
                 "SELECT COUNT(*) FROM copper_turns WHERE status = 'done' AND fallback IS NOT NULL"
             ),
+            # Copper and Support: data missing before a call, or context possibly dropped.
+            "context_missing": guarded["context_missing"],
+            "context_dropped": guarded["context_dropped"],
         },
         "limits_reached": reached,
         "today": {

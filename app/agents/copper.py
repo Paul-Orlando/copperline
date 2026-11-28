@@ -29,12 +29,20 @@ from app.agents.copper_prompt import (
     GROUNDING_FEEDBACK,
     KINDS,
     ORDER_TYPES,
+    PROMPT_VERSION,
     REPLY_SCHEMA,
     SIZE_BY,
     system_message,
 )
 from app.agents.text import clean, find_tickers, has, tidy_hyphens
-from app.ai.client import AIClient, AIError, MalformedReply
+from app.ai import context_guard
+from app.ai.client import (
+    AIClient,
+    AIError,
+    MalformedReply,
+    fallback_check,
+    require_visitor_data,
+)
 from app.limits import SAVER_COPPER
 from app.market import Market
 from app.metrics import CONCENTRATION_RULE, concentration
@@ -102,14 +110,8 @@ def _fallback(conn, market, user_id, message, history, exc: AIError, auto_execut
     result.calls = [*exc.calls, *result.calls]
     result.fallback = exc.kind
     result.auto_execute = auto_execute
-    result.checks.append(
-        {
-            "name": "ai_call",
-            "passed": False,
-            "detail": f"The AI call failed ({exc}); the scripted assistant answered. "
-            "Auto-execute doesn't run on scripted answers.",
-        }
-    )
+    result.prompt_hash, result.prompt_version = exc.prompt_hash, exc.prompt_version
+    result.checks.append(fallback_check(exc, " Auto-execute doesn't run on scripted answers."))
     return result
 
 
@@ -206,8 +208,21 @@ class AICopper:
                 messages.append({"role": turn.role, "content": turn.content[:MAX_REPLY_CHARS]})
         messages.append({"role": "user", "content": message})
 
-        result = AgentResult(reply="", context=context, auto_execute=auto_execute)
-        first = self.client.complete_json(messages, REPLY_SCHEMA, "copper_reply", validate_reply)
+        result = AgentResult(
+            reply="",
+            context=context,
+            auto_execute=auto_execute,
+            prompt_hash=context_guard.fingerprint(messages),
+            prompt_version=PROMPT_VERSION,
+        )
+        try:
+            require_visitor_data(messages, "copper")
+            first = self.client.complete_json(
+                messages, REPLY_SCHEMA, "copper_reply", validate_reply
+            )
+        except AIError as exc:
+            exc.prompt_hash, exc.prompt_version = result.prompt_hash, result.prompt_version
+            raise
         result.calls += first.calls
         result.checks.append(_json_check(first.calls))
         data = first.data
