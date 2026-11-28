@@ -89,10 +89,65 @@ function render(t) {
   $("ops-logout").hidden = false;
 }
 
-/** Fetch the totals (works only with a valid owner session). */
+const yesNo = (v) => (v ? "Yes" : "No");
+
+/** The AI key check: facts about the loaded key (never the key), OpenRouter's answer for it,
+ * the exact request the app builds, and settings or environment that differ from a local run. */
+function renderAiCheck(a) {
+  const k = a.key;
+  const o = a.openrouter;
+  const r = a.request;
+  const s = a.settings;
+  const rows = [
+    ["Key set", yesNo(k.set)],
+    ["Length", k.length],
+    ["Starts with OpenRouter's key prefix", yesNo(k.starts_with_sk_or_v1)],
+    ["Contains spaces", yesNo(k.has_spaces)],
+    ["Contains quotes", yesNo(k.has_quotes)],
+    ["Contains line breaks", yesNo(k.has_line_breaks)],
+    ["Other unusual characters", yesNo(k.has_other_unusual_characters)],
+    ["Space at either end", yesNo(k.space_at_either_end)],
+    ["Last 4 characters", k.last_4 || "—"],
+    ["OpenRouter key check", `${o.status ?? "no answer"} from ${o.url}`],
+    ["Accepted by OpenRouter", yesNo(o.accepted)],
+  ];
+  if (o.accepted) {
+    rows.push(
+      ["Key label", o.label ?? "—"],
+      ["Key limit", o.limit === null || o.limit === undefined ? "none" : `$${o.limit}`],
+      ["Limit remaining", o.limit_remaining ?? "—"],
+      ["Limit resets", o.limit_reset ?? "never"],
+      ["Usage", o.usage ?? "—"],
+    );
+  } else if (o.detail) {
+    rows.push(["OpenRouter said", o.detail]);
+  }
+  if (r.built) {
+    rows.push(["AI request", `${r.method} ${r.url}`]);
+    for (const [name, value] of Object.entries(r.headers)) rows.push([`Header: ${name}`, String(value)]);
+    rows.push(["Model and provider", `${r.model} · ${JSON.stringify(r.provider)}`]);
+  } else {
+    rows.push(["AI request", r.detail]);
+  }
+  const changed = Object.entries(s.request_settings_changed);
+  rows.push([
+    "Request settings changed from the defaults",
+    changed.length ? changed.map(([n, v]) => `${n} = ${v.value} (default ${v.default})`).join("; ") : "None",
+  ]);
+  rows.push(["Secrets", Object.entries(s.secrets).map(([n, v]) => `${n}: ${v}`).join(", ")]);
+  const env = Object.keys(s.environment);
+  rows.push(["Environment that can change requests", env.length ? `${env.join(", ")} set` : "None set"]);
+  $("ops-summary").append(card("AI key check", rows));
+}
+
+/** Fetch the totals (works only with a valid owner session), then the AI key check. */
 async function load() {
   const res = await getJSON("/api/ops/summary");
-  if (res.ok) render(res.data);
+  if (res.ok) {
+    render(res.data);
+    const check = await getJSON("/api/ops/ai-check");
+    if (check.ok) renderAiCheck(check.data);
+  }
   return res.ok;
 }
 

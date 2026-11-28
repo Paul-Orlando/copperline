@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import limits
+from app.ai import diagnose
 from app.copper_turns import address_key
 from app.db import ago, get_db, now_iso
 from app.sessions import client_address, session_secret
@@ -108,6 +109,16 @@ def logout(settings: SettingsDep) -> JSONResponse:
     response = JSONResponse({"ok": True})
     response.delete_cookie(COOKIE, path="/")
     return response
+
+
+@router.get("/api/ops/ai-check")
+def ai_check(request: Request, settings: SettingsDep) -> dict:
+    """The AI key check, for a signed-in owner: facts about the loaded key (never the key),
+    OpenRouter's answer for it, the exact AI request the app builds, and settings that differ."""
+    _enabled(settings)
+    if not _session_ok(request, settings):
+        raise HTTPException(401, "Enter the passcode first.")
+    return diagnose.ai_check(settings)
 
 
 @router.get("/api/ops/summary")
