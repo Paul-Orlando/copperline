@@ -105,15 +105,11 @@ def run_one(
             support.handle_message if question["agent"] == "support" else copper.handle_message
         )
         engine = "ai" if agent == "ai" else "stub"
-        kwargs = {}
+        # The AI's answers are graded as the AI's: a failed call is an error, never the
+        # scripted fallback's answer. Both agents use the same AI client.
+        kwargs = {"client": client, "fallback": False}
         if question["agent"] != "support":
-            # The AI's answers are graded as the AI's: a failed call is an error, never the
-            # scripted fallback's answer.
-            kwargs = {
-                "auto_execute": bool(question.get("auto_execute")),
-                "client": client,
-                "fallback": False,
-            }
+            kwargs["auto_execute"] = bool(question.get("auto_execute"))
         if delay:
             time.sleep(delay)
         started = time.perf_counter()

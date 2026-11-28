@@ -62,6 +62,21 @@ Screenshots (night and day mode): desktop [night](docs/screenshots/desktop-dark.
   - **Access:** enter the passcode in the form; there are 5 tries per network an hour, and a session lasts 2 hours.
   - **Totals only, never a visitor's portfolio:** visitors, Copper messages, trades and order cards; AI health (reply times, failed calls, grounding retries, withheld figures, fallback use); limits reached; and estimated AI cost per day against `OPENROUTER_MONTHLY_CAP` (default $5).
 
+## Help and support
+
+- **Help & support screen** (More on a phone):
+  - the (fictional) contact card and the four fictional support staff with what each handles;
+  - seven help articles: getting started, order types, alerts, analytics, resetting, accessibility and how Copper works;
+  - system status from live checks (price feed, Copper, Copperline Support).
+- **Support cases:** each gets a reference like CL-2611-0042 and is routed to the team member for its topic. A simulated team reply arrives after a short delay (`SUPPORT_REPLY_SECONDS`, default 20), labelled "Simulated reply".
+- **Callbacks:** name, preferred time and topic; always available. They're simulated: no real call is made.
+- **Copperline Support**, the help chat:
+  - **AI:** the same AI client and settings as Copper.
+  - **Read-only:** it can see your account summary, open orders, recent trades, cases and callbacks, the articles and the status. It can open a case, request a callback or hand off to a person; it can never trade, change orders or watchlists, reset anything or see another visitor's data.
+  - **Server checks:** a handoff only counts if the reply gives (704) 555-0188 or a case reference; the team member it names must be the one who handles the topic; trading requests are pointed to Copper; figures are grounded like Copper's.
+  - **Limits and fallback:** 20 messages an hour per visitor, with an address backstop. A scripted assistant answers when the AI is unavailable.
+  - **Audit:** every reply has a Details link.
+
 ## Known gaps
 
 Simplifications chosen for the demo:

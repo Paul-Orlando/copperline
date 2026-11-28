@@ -426,13 +426,91 @@
     </div>
   </section>
 
-  <section id="help-page" class="panel page page-help coming-soon" aria-labelledby="help-heading">
-    <h2 id="help-heading" class="panel-title page-title" tabindex="-1">Help &amp; support <span class="soon-badge">Coming soon</span></h2>
-    <p>The help centre, support cases and callback requests are coming soon, with Copperline Support's own assistant.</p>
-    <p class="muted">For now: take the tour again for the basics, ask Copper about your portfolio, or reach the (fictional) client support line at (704) 555-0188.</p>
-    <div class="soon-actions">
-      <button type="button" class="btn tour-open">Take the tour</button>
-      <a class="btn btn-quiet" href="#trade">Back to Trade</a>
+  <section id="help-page" class="panel page page-help" aria-labelledby="help-heading">
+    <div class="page-head">
+      <h2 id="help-heading" class="panel-title page-title" tabindex="-1">Help &amp; support</h2>
+    </div>
+    <p class="small muted page-intro">Copperline Markets, Inc. and its support team are fictional: case replies and callbacks are simulated, and no real calls or emails are made.</p>
+    <div class="help-grid">
+      <section class="a-card help-chat" aria-labelledby="support-heading">
+        <h3 id="support-heading">Copperline Support <span class="tab-sub">AI help assistant</span></h3>
+        <div id="support-log" class="copper-log support-log" role="log" aria-label="Conversation with Copperline Support" aria-live="off" tabindex="0">
+          <p id="support-empty" class="copper-empty">Ask how something works, about your own account, or for a person. Support can open a case or request a callback; it can't trade or change anything (Copper does that, with your approval).</p>
+        </div>
+        <div class="suggestions" role="group" aria-label="Suggested questions for Support">
+          <button type="button" class="chip" data-support-prompt="How do I set a price alert?">How do I set a price alert?</button>
+          <button type="button" class="chip" data-support-prompt="The chart isn't loading">The chart isn't loading</button>
+          <button type="button" class="chip" data-support-prompt="I want to talk to a person">I want to talk to a person</button>
+        </div>
+        <form id="support-form" class="copper-form" autocomplete="off">
+          <label for="support-input" class="visually-hidden">Message Copperline Support</label>
+          <input id="support-input" name="message" maxlength="1000" placeholder="Ask Support" aria-describedby="support-note">
+          <button type="submit" id="support-send" class="btn btn-primary">Send</button>
+        </form>
+        <p id="support-note" class="small muted copper-note">Copperline Support is an AI and can make mistakes. It can't trade or see anyone else's account.</p>
+      </section>
+
+      <div class="help-side">
+        <section class="a-card" aria-labelledby="contact-heading">
+          <h3 id="contact-heading">Contact <span class="tab-sub">fictional</span></h3>
+          <dl id="contact-list" class="help-list"></dl>
+        </section>
+        <section class="a-card" aria-labelledby="status-heading">
+          <h3 id="status-heading">System status</h3>
+          <ul id="status-list" class="status-list"></ul>
+          <p id="status-checked" class="small muted"></p>
+        </section>
+      </div>
+
+      <section class="a-card help-team" aria-labelledby="team-heading">
+        <h3 id="team-heading">Support team <span class="tab-sub">fictional</span></h3>
+        <ul id="team-list" class="team-list"></ul>
+      </section>
+
+      <section class="a-card help-articles" aria-labelledby="articles-heading">
+        <h3 id="articles-heading">Help articles</h3>
+        <div id="articles-list" class="articles-list"></div>
+      </section>
+
+      <section class="a-card help-cases" aria-labelledby="cases-heading">
+        <h3 id="cases-heading" tabindex="-1">Support cases</h3>
+        <form id="case-form" class="help-form" novalidate>
+          <div>
+            <label for="case-topic" class="small-label">Topic</label>
+            <select id="case-topic"></select>
+          </div>
+          <div class="span-2">
+            <label for="case-description" class="small-label">What's happening?</label>
+            <textarea id="case-description" rows="3" maxlength="1000" aria-describedby="case-message"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Open a case</button>
+        </form>
+        <p id="case-message" class="form-message" aria-live="polite"></p>
+        <ul id="cases-list" class="cases-list"></ul>
+        <p id="cases-empty" class="empty">No cases yet. Open one above and you'll get a reference like CL-2611-0042; a (simulated) reply from the right team member arrives here.</p>
+      </section>
+
+      <section class="a-card help-callback" aria-labelledby="callback-heading">
+        <h3 id="callback-heading" tabindex="-1">Request a callback</h3>
+        <form id="callback-form" class="help-form" novalidate>
+          <div>
+            <label for="callback-name" class="small-label">Name</label>
+            <input id="callback-name" maxlength="80" autocomplete="off">
+          </div>
+          <div>
+            <label for="callback-time" class="small-label">Preferred time</label>
+            <input id="callback-time" maxlength="80" placeholder="Weekdays after 5 pm ET">
+          </div>
+          <div>
+            <label for="callback-topic" class="small-label">Topic</label>
+            <select id="callback-topic"></select>
+          </div>
+          <button type="submit" class="btn">Request a callback</button>
+        </form>
+        <p id="callback-message" class="form-message" aria-live="polite"></p>
+        <ul id="callbacks-list" class="cases-list"></ul>
+        <p class="small muted">Simulated: the team is fictional, so no real call is made. Use any name.</p>
+      </section>
     </div>
   </section>
 
@@ -440,7 +518,7 @@
     <h2 id="more-heading" class="panel-title">More</h2>
     <ul class="more-list">
       <li><a href="#analytics" class="more-link">Analytics <span class="more-hint">My performance</span></a></li>
-      <li><a href="#help" class="more-link">Help &amp; support <span class="soon-badge">Coming soon</span></a></li>
+      <li><a href="#help" class="more-link">Help &amp; support <span class="more-hint">Articles, cases, callbacks</span></a></li>
     </ul>
     <div class="more-actions">
       <button type="button" class="theme-toggle" aria-pressed="true">
@@ -474,7 +552,7 @@
   </nav>
 
   <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
-  <div id="toasts" class="toasts"></div>
+  <section id="toasts" class="toasts" aria-label="Notifications"></section>
   <div id="announcer" class="visually-hidden" aria-live="polite"></div>
   <div id="alerter" class="visually-hidden" role="alert"></div>
 

@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     ops_passcode: str = ""
     # Monthly AI budget in US dollars, for the Operations view's cost check.
     openrouter_monthly_cap: float = Field(default=5.0, ge=0)
+    # Seconds before the (simulated) support team answers a new case.
+    support_reply_seconds: float = Field(default=20.0, ge=0)
 
 
 @lru_cache

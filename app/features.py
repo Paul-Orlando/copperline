@@ -19,8 +19,17 @@ ALL = (
 # orders_alerts: limit, stop and stop-limit orders, alerts and cancels, as cards (phase 6).
 # market_events: simulated events with fictional headlines, in Copper's context (phase 6).
 # analytics: My performance and Copper's analytics summary (phase 8).
+# support_agent: Copperline Support, cases, callbacks and the Help screen (phase 9).
 BUILT = frozenset(
-    {"none", "order_cards", "auto_execute", "orders_alerts", "market_events", "analytics"}
+    {
+        "none",
+        "order_cards",
+        "auto_execute",
+        "orders_alerts",
+        "market_events",
+        "analytics",
+        "support_agent",
+    }
 )
 
 

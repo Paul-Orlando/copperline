@@ -264,6 +264,11 @@ Ten phases, each one Claude Code prompt, each ending with tests passing and the 
 Items found during earlier phases that must be done at launch:
 
 - **Trusted proxy only:** the Dockerfile starts uvicorn with `--forwarded-allow-ips '*'`, so any client can set `X-Forwarded-For` and fake its address for the per-address message limit. Limit it to Railway's proxy (or read only the address Railway's edge adds), and add a test that a forged header doesn't change the counted address.
+- **Demo limits tuned for the public site** (settings, each with a test):
+  - per-visitor limits on AI messages (Copper and Copperline Support) and on trades, set for public traffic;
+  - a per-address backstop over all guest sessions from one network;
+  - a daily AI spending cap, counted from the cost OpenRouter reports per call: when it's reached, Copper and Copperline Support switch to their scripted assistants for the rest of the day (saying so), and the Operations view shows it;
+  - kept alongside the OpenRouter key's own monthly cap, which stays the hard stop.
 
 ## Decisions before the first prompt
 

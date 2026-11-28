@@ -274,6 +274,7 @@ async function toggleAutoExecute() {
 async function showDetails(turnId, opener) {
   const dialog = $("details-dialog");
   const body = $("details-body");
+  $("details-heading").textContent = "Why did Copper do that?"; // the dialog is shared with Support
   body.replaceChildren(el("p", "muted", "Loading…"));
   dialog.showModal();
   $("details-close").focus();

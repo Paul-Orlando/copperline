@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import errors, orders
+from app import errors, orders, support
 from app.api import router as api_router
 from app.copper_api import router as copper_router
 from app.db import connect
@@ -22,6 +22,7 @@ from app.ops import router as ops_router
 from app.security import SecurityHeadersMiddleware
 from app.sessions import GuestCookieMiddleware
 from app.settings import Settings, get_settings
+from app.support_api import router as support_router
 
 logger = logging.getLogger("copperline")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -34,6 +35,7 @@ def check_orders(db_path: str, market: Market) -> None:
     conn = connect(db_path)
     try:
         orders.process(conn, market)
+        support.answer_due(conn)  # simulated team replies to support cases, with a toast
     finally:
         conn.close()
 
@@ -96,6 +98,7 @@ def health(settings: Annotated[Settings, Depends(get_settings)]) -> JSONResponse
 app.include_router(api_router)
 app.include_router(copper_router)
 app.include_router(ops_router)
+app.include_router(support_router)
 
 # Mounted last so /api routes take priority.
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

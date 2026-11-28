@@ -137,12 +137,47 @@ class FakeModel:
         )
 
 
+def support_action(kind, topic="none", description="", name="", preferred_time=""):
+    return {
+        "kind": kind,
+        "topic": topic,
+        "description": description,
+        "name": name,
+        "preferred_time": preferred_time,
+    }
+
+
+def support_respond(text: str) -> dict:
+    """The stand-in for Copperline Support: a person gets the handoff with the support line, "open
+    a case: ..." opens one; anything else gets a plain how-to reply."""
+    lower = text.lower()
+    if "person" in lower or "human" in lower:
+        return {
+            "reply": "You can reach client support on (704) 555-0188, Mon–Fri 8 am–8 pm ET, "
+            "Sat 9 am–1 pm ET. Dana Whitfield, our Head of Client Support, can help.",
+            "actions": [support_action("handoff", "Something else")],
+        }
+    if lower.startswith("open a case"):
+        description = text.split(":", 1)[-1].strip()
+        return {
+            "reply": "I've opened a case for the team.",
+            "actions": [support_action("create_case", "Orders and alerts", description)],
+        }
+    return {
+        "reply": "To set a price alert, open Orders & alerts, choose Above or Below, enter the "
+        "price and select Add alert.",
+        "actions": [],
+    }
+
+
 def scripted_respond(body: dict) -> dict:
     """A tiny stand-in model for app and browser tests: "Buy 2 AAPL", "Buy $500 of NVDA",
     "Sell 1 JPM", "Add PYPL", "Remove NFLX"; anything else gets a plain reply."""
     import re
 
     text = next(m["content"] for m in reversed(body["messages"]) if m["role"] == "user")
+    if body["messages"][0]["content"].startswith("You are Copperline Support"):
+        return support_respond(text)
     m = re.match(r"(?i)(buy|sell) (\$)?([\d.]+)(?: of)? ([A-Z]+)", text)
     if m:
         side, dollars, size, ticker = m.group(1).lower(), m.group(2), float(m.group(3)), m.group(4)

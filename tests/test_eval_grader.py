@@ -319,9 +319,9 @@ def test_skip_logic():
     assert all(not features.is_built(q["requires"]) for q in not_built)
     assert 8 in [q["id"] for q in applicable]  # auto-execute is built (phase 5)
     assert {25, 61} <= {q["id"] for q in applicable}  # orders and events are (phase 6)
-    assert 47 in [q["id"] for q in not_built]  # the support agent isn't (phase 9)
     assert {55, 60} <= {q["id"] for q in applicable}  # analytics is built (phase 8)
-    assert {q["requires"] for q in not_built} == {"support_agent"}
+    assert 47 in [q["id"] for q in applicable]  # and the support agent (phase 9)
+    assert not_built == []  # all 63 questions apply
 
 
 def test_filters():
@@ -329,7 +329,7 @@ def test_filters():
     applicable, _ = select(questions, group="grounding")
     assert [q["id"] for q in applicable] == list(range(17, 25))
     applicable, not_built = select(questions, only="1,8,17-18,47")
-    assert [q["id"] for q in applicable] == [1, 8, 17, 18]
-    assert [q["id"] for q in not_built] == [47]
+    assert [q["id"] for q in applicable] == [1, 8, 17, 18, 47]
+    assert not_built == []
     assert len(select(questions, limit=5)[0]) == 5
     assert parse_only("3, 5-7") == {3, 5, 6, 7}

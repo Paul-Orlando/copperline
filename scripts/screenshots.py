@@ -40,7 +40,11 @@ def _free_port() -> int:
 
 def serve(db_path: str) -> tuple[uvicorn.Server, threading.Thread, str]:
     settings = Settings(
-        _env_file=None, db_path=db_path, session_secret="screenshots", openrouter_api_key=""
+        _env_file=None,
+        db_path=db_path,
+        session_secret="screenshots",
+        openrouter_api_key="",
+        support_reply_seconds=0,  # the simulated case reply is ready for the shots
     )
     global MARKET
     market = MARKET = Market(seed=5)
@@ -110,6 +114,26 @@ def sell_some_aapl_higher(page: Page) -> None:
     page.locator('label[for="side-buy"]').click()
 
 
+def use_help(page: Page) -> None:
+    """A support chat handoff, a case (answered by the simulated team) and a callback."""
+    page.goto("/#help")
+    expect(page.locator("#team-list .team-card")).to_have_count(4)
+    page.get_by_role("button", name="I want to talk to a person").click()
+    expect(page.locator("#support-log .support-action")).to_be_visible()
+    page.get_by_label("Topic").first.select_option("Accessibility")
+    page.get_by_role("textbox", name="What's happening?").fill(
+        "The chart labels are small when I zoom in"
+    )
+    page.get_by_role("button", name="Open a case").click()
+    expect(page.locator("#cases-list .case-item")).to_have_count(1)
+    form = page.locator("#callback-form")
+    form.get_by_role("textbox", name="Name").fill("Sam")
+    form.get_by_role("textbox", name="Preferred time").fill("Weekdays after 5 pm ET")
+    form.get_by_role("button", name="Request a callback").click()
+    expect(page.locator("#callbacks-list .case-item")).to_have_count(1)
+    page.goto("/#trade")
+
+
 def approve_last_card(page: Page) -> None:
     card = page.locator("#copper-log .order-card").last
     card.get_by_role("button", name=re.compile("^Approve")).click()
@@ -150,6 +174,7 @@ def main() -> None:
                 approve_last_card(page)
                 ask_copper(page, "How am I doing?")
                 ask_copper(page, "Buy $500 of MSFT")
+                use_help(page)
                 page.locator('#watchlist .watch-row[data-ticker="NVDA"] .watch-select').click()
                 state = desktop.storage_state()
 
@@ -171,6 +196,10 @@ def main() -> None:
                     page.goto("/#analytics")
                     expect(page.locator("#trades-table tbody tr").first).to_be_visible()
                     shoot(page, f"desktop-analytics-{theme}.png", full_page=True)
+                    page.goto("/#help")
+                    expect(page.locator("#cases-list .case-label")).to_have_count(1)
+                    expect(page.locator("#status-list .status-item")).to_have_count(3)
+                    shoot(page, f"desktop-help-{theme}.png", full_page=True)
                     page.goto("/#trade")
                     page.get_by_role("button", name="Tour").click()
                     shoot(page, f"desktop-tour-{theme}.png")
@@ -196,6 +225,9 @@ def main() -> None:
                     # A screen-sized shot: a full-page capture would draw the fixed bottom tabs
                     # in the middle of the image.
                     shoot(page, f"phone-analytics-{theme}.png")
+                    page.goto("/#help")
+                    expect(page.locator("#team-list .team-card")).to_have_count(4)
+                    shoot(page, f"phone-help-{theme}.png")
                     phone.close()
                 browser.close()
         finally:

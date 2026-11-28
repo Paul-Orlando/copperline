@@ -27,6 +27,15 @@ _NOT_TICKERS = {"cost", "all", "any", "buy"}
 _WORD = re.compile(r"[A-Za-z][A-Za-z.]*")
 
 
+_ODD_HYPHENS = str.maketrans({"‐": "-", "‑": "-", "‒": "-", "­": ""})
+
+
+def tidy_hyphens(text: str) -> str:
+    """Plain hyphens in a reply: models sometimes write "555‑0188" with a non-breaking
+    hyphen, which looks the same but isn't the support line to a copy, a search or a check."""
+    return text.translate(_ODD_HYPHENS)
+
+
 def clean(text: str) -> str:
     """Straighten curly quotes and dashes and collapse whitespace."""
     table = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})

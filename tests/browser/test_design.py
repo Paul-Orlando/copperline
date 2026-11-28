@@ -111,7 +111,8 @@ def test_navigation_between_screens(visitor):
     expect(performance).to_be_visible()  # built in phase 8
     expect(page.get_by_role("heading", name=re.compile("^Analytics"))).to_be_focused()
     nav.get_by_role("link", name="Help & support").click()
-    expect(page.locator("#help-page")).to_contain_text("Coming soon")
+    help_page = page.locator("#help-page")  # built in phase 9
+    expect(help_page.get_by_role("heading", name="Support cases")).to_be_visible()
     page.go_back()
     expect(analytics).to_be_visible()  # the browser's Back button works
     nav.get_by_role("link", name="Trade").click()
@@ -207,7 +208,7 @@ def test_phone_bottom_tabs_and_more(phone_visitor):
     tabbar.get_by_role("button", name="More").click()
     more = page.locator("#more")
     expect(more.get_by_role("link", name=re.compile("Analytics"))).to_contain_text("My performance")
-    expect(more.get_by_role("link", name=re.compile("Help"))).to_contain_text("Coming soon")
+    expect(more.get_by_role("link", name=re.compile("Help"))).to_contain_text("cases, callbacks")
     expect(more.locator(".theme-toggle")).to_be_visible()
     more.get_by_role("link", name=re.compile("Help")).click()
     expect(page.locator("#help-page")).to_be_visible()

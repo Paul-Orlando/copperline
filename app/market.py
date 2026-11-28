@@ -98,6 +98,7 @@ class Market:
         self._history: dict[str, deque[tuple[int, float]]] = {}
         self._events: deque[MarketEvent] = deque(maxlen=EVENTS_KEPT)
         self._event_seq = 0
+        self._last_tick = now  # when the simulator last ran (the price feed's health check)
         for t in TICKERS.values():
             self._prices[t.symbol] = t.start_price
             self._history[t.symbol] = self._backfill(t.start_price, t.volatility, now)
@@ -117,10 +118,16 @@ class Market:
     def frozen(self) -> bool:
         return self._frozen
 
+    @property
+    def last_tick(self) -> float:
+        """When the simulator last ran (unix seconds), frozen or not."""
+        return self._last_tick
+
     def tick(self, seconds: float = TICK_SECONDS, now: float | None = None) -> None:
         """Move every price by one random step; does nothing while frozen."""
         now = time.time() if now is None else now
         with self._lock:
+            self._last_tick = now
             if self._frozen:
                 return
             for symbol, ticker in TICKERS.items():

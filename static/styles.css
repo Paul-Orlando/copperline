@@ -184,10 +184,12 @@ a { color: var(--copper-strong); }
 .btn-sell { background: var(--down); border-color: var(--down); color: var(--on-down); font-weight: 650; }
 .btn-block { width: 100%; }
 
-input[type="text"], input:not([type]) {
+input[type="text"], input[type="password"], input:not([type]), textarea {
   width: 100%; min-height: 38px; padding: 6px 10px;
   background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+  font: inherit; color: inherit;
 }
+textarea { resize: vertical; }
 input::placeholder { color: var(--muted); opacity: 1; }
 select {
   width: 100%; min-height: 38px; padding: 6px 8px;
@@ -671,6 +673,57 @@ dialog li { margin-bottom: 6px; }
 .data-table th[scope="row"] { position: static; text-align: left; font-weight: 500; color: var(--text); font-size: 14px; background: none; }
 .more-hint { font-size: 12px; font-weight: 400; color: var(--muted); }
 
+/* --- Help & support --------------------------------------------------------------------------- */
+
+.help-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
+.help-chat { display: flex; flex-direction: column; gap: 8px; min-height: 420px; }
+.support-log { min-height: 220px; max-height: 420px; }
+.help-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.help-team, .help-articles { min-width: 0; }
+.help-cases, .help-callback { min-width: 0; }
+.help-list { display: grid; gap: 6px; margin: 0; }
+.help-list div { display: grid; grid-template-columns: 120px 1fr; gap: 8px; }
+.help-list dt { color: var(--muted); font-size: 13px; }
+.help-list dd { margin: 0; overflow-wrap: anywhere; }
+.status-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.status-item { display: grid; grid-template-columns: 12px 1fr auto; gap: 4px 8px; align-items: center; }
+.status-detail { grid-column: 2 / -1; }
+.status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.status-operational .status-dot { background: var(--up); }
+.status-degraded .status-dot { background: var(--copper); }
+.status-down .status-dot { background: var(--down); }
+.status-operational .status-word { color: var(--up); }
+.status-degraded .status-word { color: var(--copper-strong); }
+.status-down .status-word { color: var(--down); }
+.team-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.team-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.team-card div { display: flex; flex-direction: column; min-width: 0; }
+.team-initials {
+  flex: none; width: 36px; height: 36px; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 700; font-size: 13px;
+  background: var(--surface-2); color: var(--copper-strong); border: 1px solid var(--copper);
+}
+.team-role { font-size: 13px; color: var(--muted); }
+.team-handles { font-size: 13px; }
+.articles-list { display: grid; gap: 6px; }
+.article { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
+.article summary { cursor: pointer; font-weight: 600; }
+.article p { margin: 8px 0 0; font-size: 14px; max-width: 70ch; }
+.help-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; align-items: end; }
+.help-form .span-2 { grid-column: span 2; }
+.help-cases .help-form { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
+.help-cases .help-form .span-2 { grid-column: auto; }
+.cases-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.case-item { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 6px; justify-items: start; }
+.case-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.case-status { font-size: 12px; font-weight: 650; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); }
+.case-status.status-answered { color: var(--up); border-color: var(--up); }
+.case-status.status-closed { color: var(--muted); }
+.case-text { font-size: 14px; }
+.case-reply { border-left: 3px solid var(--copper); padding-left: 8px; font-size: 14px; }
+.case-label { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--copper-strong); }
+.support-action { font-size: 13px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); }
+
 /* --- Operations view (owner only) ----------------------------------------------------------- */
 
 .ops-sub { font-size: 15px; font-weight: 400; color: var(--muted); }
@@ -701,6 +754,7 @@ dialog li { margin-bottom: 6px; }
   }
   .topbar-figures, .tour-open { display: none; }
   .orders-grid { grid-template-columns: 1fr; }
+  .help-grid { grid-template-columns: 1fr; }
 }
 
 /* --- phone: one section at a time, bottom tabs, ticket as a bottom sheet ----------------- */
@@ -737,6 +791,11 @@ dialog li { margin-bottom: 6px; }
   body[data-view="portfolio"] #orders-page { margin-top: 10px; }
   .orders-grid { grid-template-columns: 1fr; gap: 8px; }
   .analytics-grid { grid-template-columns: 1fr; gap: 10px; }
+  .help-grid { grid-template-columns: 1fr; gap: 10px; }
+  .team-list { grid-template-columns: 1fr; }
+  .help-form, .help-cases .help-form { grid-template-columns: 1fr; }
+  .help-list div { grid-template-columns: 1fr; gap: 0; }
+  .help-chat { min-height: 0; }
   .a-card { padding: 10px; }
   .a-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trade-filters { grid-template-columns: 1fr; }

@@ -5,6 +5,7 @@ import { getJSON } from "./js/api.js";
 import * as chart from "./js/chart.js";
 import * as copper from "./js/copper.js";
 import * as dialogs from "./js/dialogs.js";
+import * as help from "./js/help.js";
 import * as nav from "./js/nav.js";
 import * as news from "./js/news.js";
 import * as orders from "./js/orders.js";
@@ -71,6 +72,7 @@ async function boot() {
   news.init();
   copper.init();
   analytics.init();
+  help.init();
   on("select", select);
   on("acknowledged", () => tour.startIfNew());
 
@@ -90,6 +92,7 @@ async function boot() {
   select({ ticker: state.watchlist[0] || "AAPL" });
   // Opened straight on #analytics: the page was set before Analytics was listening.
   if (document.body.dataset.page === "analytics") analytics.load();
+  if (document.body.dataset.page === "help") help.load();
   connectStream();
 }
 

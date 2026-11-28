@@ -68,3 +68,4 @@ Each rule applies as soon as the part it covers is built, and each has a test.
 10. **Commits:** author Paul-Orlando with the GitHub no-reply email; no attribution lines.
 11. **Check the account before the code:** OpenRouter balance, Railway variables and the deploy log come before debugging code.
 12. **Written from scratch:** no code copied from FinAlly; only the lessons, plan and evaluation questions carry over.
+13. **Stay inside the project folder:** reads outside it are blocked. Use the Read, Grep and Glob tools to read and search files, and the Edit and Write tools to change them, instead of cat, grep, sed, awk or scripts passed on standard input, so the read block can check them and I'm not asked each time. Keep scratch files and background-run output in `.tmp/` (gitignored). If something genuinely needs a path outside the project, stop and ask me first.

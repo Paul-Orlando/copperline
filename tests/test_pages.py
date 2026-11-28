@@ -67,7 +67,9 @@ def test_identity_navigation_and_footer(client):
     assert '<nav class="main-nav" aria-label="Main">' in html
     for link in ("Trade", "Orders &amp; alerts", "Analytics", "Help &amp; support"):
         assert f">{link}" in html, link
-    assert html.count("Coming soon") >= 2
+    assert "Coming soon" not in html  # every screen is built (phase 9)
+    for part in ("Copperline Support", "Support cases", "Request a callback", "System status"):
+        assert part in html, part
     for part in (
         "Copperline Markets, Inc.</strong> (fictional)",
         "1400 Larkspur Avenue, Suite 610, Charlotte, NC 28202",

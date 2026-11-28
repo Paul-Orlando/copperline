@@ -33,7 +33,7 @@ from app.agents.copper_prompt import (
     SIZE_BY,
     system_message,
 )
-from app.agents.text import clean, find_tickers, has
+from app.agents.text import clean, find_tickers, has, tidy_hyphens
 from app.ai.client import AIClient, AIError, MalformedReply
 from app.market import Market
 from app.metrics import CONCENTRATION_RULE, concentration
@@ -245,7 +245,7 @@ class AICopper:
         notes += [f"I couldn't set up {r['what']}: {r['reason']}" for r in refused]
         if auto_execute:
             notes += _auto_execute(self.conn, self.market, user_id, result)
-        result.reply = " ".join([tidy_money(reply), *[n for n in notes if n]]).strip()
+        result.reply = " ".join([tidy_hyphens(tidy_money(reply)), *[n for n in notes if n]]).strip()
         result.checks.append(_risk_check(cards, refused))
         return result
 

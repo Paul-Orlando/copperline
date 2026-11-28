@@ -126,6 +126,59 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, delivered);
+-- Support cases: a reference like CL-2611-0042, routed to a team member; a simulated team
+-- reply arrives after a short delay (reply_due_at) and is labelled simulated.
+CREATE TABLE IF NOT EXISTS support_cases (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    reference    TEXT,
+    topic        TEXT NOT NULL,
+    description  TEXT NOT NULL,
+    status       TEXT NOT NULL,
+    team_member  TEXT NOT NULL,
+    via          TEXT NOT NULL,
+    reply        TEXT,
+    reply_due_at TEXT NOT NULL,
+    replied_at   TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS support_cases_user ON support_cases (user_id);
+CREATE INDEX IF NOT EXISTS support_cases_due ON support_cases (status, reply_due_at);
+CREATE TABLE IF NOT EXISTS callbacks (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id        TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    reference      TEXT,
+    name           TEXT NOT NULL,
+    preferred_time TEXT NOT NULL,
+    topic          TEXT NOT NULL,
+    team_member    TEXT NOT NULL,
+    via            TEXT NOT NULL,
+    status         TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS callbacks_user ON callbacks (user_id);
+-- One row per message to Copperline Support, with its audit (like copper_turns).
+CREATE TABLE IF NOT EXISTS support_turns (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id           TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    address           TEXT NOT NULL,
+    message           TEXT NOT NULL,
+    reply             TEXT,
+    status            TEXT NOT NULL,
+    fallback          TEXT,
+    model             TEXT,
+    provider          TEXT,
+    prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd          REAL NOT NULL DEFAULT 0,
+    seconds           REAL NOT NULL DEFAULT 0,
+    actions           TEXT,
+    audit             TEXT,
+    created_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS support_turns_user_time ON support_turns (user_id, created_at);
+CREATE INDEX IF NOT EXISTS support_turns_address_time ON support_turns (address, created_at);
 -- Limits reached (Copper messages, the per-address backstop, trades an hour), for the
 -- Operations view's totals. No user_id: only counts are ever shown.
 CREATE TABLE IF NOT EXISTS limit_hits (

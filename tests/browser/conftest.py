@@ -40,7 +40,11 @@ def market() -> Market:
 def base_url(tmp_path_factory, market) -> str:
     db = tmp_path_factory.mktemp("browser") / "browser.db"
     settings = Settings(
-        _env_file=None, db_path=str(db), session_secret="browser-tests", openrouter_api_key=""
+        _env_file=None,
+        db_path=str(db),
+        session_secret="browser-tests",
+        openrouter_api_key="",
+        support_reply_seconds=0,  # the simulated team reply is due straight away in tests
     )
     # Copper talks to a fake model: browser tests never call the real AI.
     model = FakeModel(respond=scripted_respond)
