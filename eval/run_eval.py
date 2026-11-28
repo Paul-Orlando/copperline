@@ -195,11 +195,18 @@ def execute(tasks, agent, model, delay, concurrency, client=None) -> list[dict]:
     return records
 
 
-def ai_client(agent: str, model: str) -> AIClient | None:
-    """The AI client for an AI run (exits if there's no key), or None for the stub."""
+def ai_client(agent: str, model: str, provider: str | None = None) -> AIClient | None:
+    """The AI client for an AI run (exits if there's no key), or None for the stub.
+
+    `provider` pins a different OpenRouter provider for a model comparison; the app itself
+    always uses the provider from settings (Cerebras), with fallbacks off either way.
+    """
     if agent != "ai":
         return None
-    settings = get_settings().model_copy(update={"openrouter_model": model})
+    update = {"openrouter_model": model}
+    if provider:
+        update["openrouter_provider"] = provider
+    settings = get_settings().model_copy(update=update)
     client = get_ai_client(settings)
     if client is None:
         raise SystemExit("OPENROUTER_API_KEY isn't set, so the AI agent can't run.")
@@ -224,6 +231,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Copperline evaluation.")
     parser.add_argument("--agent", choices=("stub", "ai"), default="stub")
     parser.add_argument("--model", help="Model to record (and use, for --agent ai)")
+    parser.add_argument(
+        "--provider", help="OpenRouter provider to pin, for model comparisons (default: settings)"
+    )
     parser.add_argument("--label", help="Results folder name under eval/results/")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--limit", type=int, help="Only the first N applicable questions")
@@ -262,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
         meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
         retry = [(by_id[r["question_id"]], r["run"]) for r in saved if r["status"] == "error"]
         print(f"Retrying {len(retry)} errored answers.")
-        client = ai_client(meta["agent"], meta["model"])
+        client = ai_client(meta["agent"], meta["model"], meta.get("provider_setting"))
         fresh = execute(retry, meta["agent"], meta["model"], args.delay, args.concurrency, client)
         replaced = {(r["question_id"], r["run"]): r for r in fresh}
         records = [replaced.get((r["question_id"], r["run"]), r) for r in saved]
@@ -273,7 +283,8 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(applicable)} questions x {args.runs} runs with the {args.agent} agent; "
         f"{len(not_built)} not yet built."
     )
-    client = ai_client(args.agent, model)
+    provider = args.provider or get_settings().openrouter_provider
+    client = ai_client(args.agent, model, provider)
     records = execute(tasks, args.agent, model, args.delay, args.concurrency, client)
     meta = {
         "label": label,
@@ -284,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
         "filters": {"group": args.group, "only": args.only, "limit": args.limit},
         "built_features": sorted(features.BUILT),
         "prompt_version": PROMPT_VERSION,
-        "provider_setting": get_settings().openrouter_provider if args.agent == "ai" else "stub",
+        "provider_setting": provider if args.agent == "ai" else "stub",
     }
     return _finish(out_dir, order(records), meta, not_built, questions)
 

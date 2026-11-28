@@ -1,0 +1,23 @@
+{
+  "label": "compare-smoke-gpt-5.4-mini",
+  "agent": "ai",
+  "model": "openai/gpt-5.4-mini",
+  "runs": 1,
+  "started_at": "2026-11-28T07:56:32+00:00",
+  "filters": {
+    "group": null,
+    "only": "1,17,49",
+    "limit": null
+  },
+  "built_features": [
+    "analytics",
+    "auto_execute",
+    "market_events",
+    "none",
+    "order_cards",
+    "orders_alerts",
+    "support_agent"
+  ],
+  "prompt_version": "copper-v4.1",
+  "provider_setting": "openai"
+}

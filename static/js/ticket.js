@@ -4,7 +4,7 @@
 
 import { postJSON } from "./api.js";
 import { $ } from "./dom.js";
-import { money, shares } from "./format.js";
+import { money, shareCount, shares } from "./format.js";
 import { tradesLeftText } from "./limits.js";
 import { showSideTab } from "./nav.js";
 import { announce, emit, on, phoneQuery, state } from "./state.js";
@@ -101,7 +101,7 @@ function renderStatic() {
   const p = state.portfolio;
   $("ticket-cash").textContent = p ? money(p.cash) : "—";
   const held = p && p.positions.find((pos) => pos.ticker === ticker);
-  $("ticket-held").textContent = held ? `${shares(held.quantity)} shares` : "None";
+  $("ticket-held").textContent = held ? shareCount(held.quantity) : "None";
 }
 
 /** Preview after a short pause in typing. */
@@ -134,7 +134,7 @@ async function preview() {
   }
   const data = res.data;
   if (data.quantity !== undefined) {
-    $("ticket-estimate").textContent = `${money(data.estimated_total)} for ${shares(data.quantity)} shares`;
+    $("ticket-estimate").textContent = `${money(data.estimated_total)} for ${shareCount(data.quantity)}`;
   } else {
     $("ticket-estimate").textContent = "—";
   }
@@ -156,6 +156,10 @@ async function submit(event) {
     $(issue[1]).focus();
     return;
   }
+  // A preview still waiting (or on its way back) would land after the order and wipe its
+  // confirmation, so drop it: the order's own answer is what the visitor needs to see.
+  window.clearTimeout(previewTimer);
+  previewSeq += 1;
   const button = $("ticket-submit");
   button.disabled = true;
   const res = await postJSON("/api/orders", order);

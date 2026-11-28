@@ -80,12 +80,33 @@ function initSideTabs() {
   showSideTab(saved === "ticket" ? "ticket" : "copper");
 }
 
-/** Wire the bottom tabs, the address and the right-column tabs. */
+/** "Skip to the order ticket" and "Skip to Copper": straight to the box to type in, from any
+ * screen, so a keyboard user doesn't tab through the whole watchlist first. */
+function initSkipLinks() {
+  for (const link of document.querySelectorAll("[data-skip]")) {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      // Back to the Trade screen without a hashchange (which would move focus to a heading).
+      window.history.replaceState(null, "", "#trade");
+      setPage("trade");
+      if (link.dataset.skip === "ticket") {
+        emit("open-ticket", {});
+        return;
+      }
+      if (phoneQuery.matches) setView("copper");
+      else showSideTab("copper");
+      document.getElementById("copper-input").focus();
+    });
+  }
+}
+
+/** Wire the bottom tabs, the address, the right-column tabs and the skip links. */
 export function init() {
   for (const button of document.querySelectorAll(".tabbar button")) {
     button.addEventListener("click", () => setView(button.dataset.view));
   }
   window.addEventListener("hashchange", () => fromHash(true));
   initSideTabs();
+  initSkipLinks();
   fromHash(false);
 }

@@ -7,7 +7,10 @@ import time
 import pytest
 
 from app import ops
+from app.copper_api import copper_client
+from app.main import app
 from tests.conftest import buy
+from tests.fakes import FakeModel, ai_settings
 
 
 def login(client, passcode):
@@ -108,3 +111,15 @@ def test_cost_against_the_monthly_cap(make_client, copper_model):
     assert cost["month_to_date_usd"] == pytest.approx(0.0004, abs=1e-4)  # the fake model's cost
     assert cost["last_7_days"][-1]["cost_usd"] == pytest.approx(0.0004, abs=1e-4)
     assert cost["month_to_date_pct_of_cap"] == pytest.approx(0.01, abs=0.01)
+
+
+def test_cost_counts_copperline_support_too(make_client):
+    """The estimate covers both agents, the same calls the daily AI budget counts."""
+    client = make_client(ops_passcode="copper-owner-passcode")
+    model = FakeModel({"reply": "Open Orders & alerts and choose Add alert.", "actions": []})
+    app.dependency_overrides[copper_client] = lambda: model.client(ai_settings())
+    assert client.post("/api/support/messages", json={"message": "How?"}).status_code == 200
+    login(client, "copper-owner-passcode")
+    cost = client.get("/api/ops/summary").json()["cost"]
+    assert cost["month_to_date_usd"] == pytest.approx(0.0004, abs=1e-4)
+    assert cost["last_7_days"][-1]["cost_usd"] == pytest.approx(0.0004, abs=1e-4)

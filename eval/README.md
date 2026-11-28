@@ -7,6 +7,7 @@ The harness asks Copper and Copperline Support the 63 questions from `docs/BUILD
 ```sh
 uv run python -m eval.run_eval --agent stub --label stub-baseline      # free, scripted agents
 uv run python -m eval.run_eval --agent ai --label ai-v1 --delay 1      # real model (phase 5 on)
+uv run python -m eval.run_eval --agent ai --model openai/gpt-oss-20b --provider groq --label compare-gpt-oss-20b
 uv run python -m eval.run_eval --group grounding --runs 1              # one group
 uv run python -m eval.run_eval --only 1,5,17-24                        # some questions
 uv run python -m eval.run_eval --rescore --label ai-v1                 # re-grade saved answers, no calls
@@ -17,6 +18,7 @@ uv run python -m eval.run_eval --retry-errors --label ai-v1            # re-ask 
 | --- | --- |
 | `--agent stub\|ai` | Scripted agents (free) or the real model |
 | `--model` | Model to use and record (default from settings for `ai`) |
+| `--provider` | OpenRouter provider to pin for a model comparison (default from settings: Cerebras). Fallbacks stay off and required parameters on; the app's own setting never changes |
 | `--label` | Results folder: `eval/results/<label>/` |
 | `--runs` | Runs per question (default 3) |
 | `--limit`, `--group`, `--only` | Ask fewer questions |

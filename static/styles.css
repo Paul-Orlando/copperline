@@ -879,3 +879,16 @@ dialog li { margin-bottom: 6px; }
 }
 
 .sheet-backdrop[hidden] { display: none; }
+
+/* Phones (simulated user test, docs/user_test/summary_simulated.md): every touch target at
+   least 44 px, so the watchlist's × isn't a near miss for Trade, and 16 px text in form fields,
+   so iOS Safari doesn't zoom the page in when one is tapped. */
+@media (max-width: 760px) {
+  .brand, .btn, .card-actions .btn, .chip, .switch, .watch-trade, .segmented .seg, select,
+  input[type="text"], input[type="password"], input:not([type]), textarea { min-height: 44px; }
+  .watch-remove { width: 44px; min-height: 44px; }
+  .details-link, #contact-list a {
+    display: inline-flex; align-items: center; min-height: 44px; min-width: 44px;
+  }
+  input[type], input:not([type]), select, textarea { font-size: 16px; }
+}

@@ -29,6 +29,11 @@ export function shares(value) {
   return Number(value).toLocaleString("en-US", { maximumFractionDigits: 4 });
 }
 
+/** A share count with its noun: "1 share", "2.5 shares". */
+export function shareCount(value) {
+  return `${shares(value)} ${Number(value) === 1 ? "share" : "shares"}`;
+}
+
 /** "up", "down" or "flat" for a signed value. */
 export function direction(value) {
   return value > 0 ? "up" : value < 0 ? "down" : "flat";

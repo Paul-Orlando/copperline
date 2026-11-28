@@ -165,20 +165,23 @@ def totals(conn: sqlite3.Connection, settings: Settings, now: datetime | None = 
     for row in conn.execute("SELECT kind, COUNT(*) AS n FROM limit_hits GROUP BY kind"):
         reached[row["kind"]] = reached.get(row["kind"], 0) + row["n"]
 
+    def ai_cost(prefix: str) -> float:
+        """Estimated AI cost of Copper and Copperline Support together, for a day or a month
+        (a created_at prefix), the same calls the daily budget counts."""
+        return sum(
+            conn.execute(
+                f"SELECT COALESCE(SUM(cost_usd), 0) FROM {table} "  # noqa: S608
+                "WHERE substr(created_at, 1, ?) = ?",
+                (len(prefix), prefix),
+            ).fetchone()[0]
+            for table in limits.AI_TABLES
+        )
+
     days = []
     for back in range(6, -1, -1):
         day = (now - timedelta(days=back)).strftime("%Y-%m-%d")
-        cost = conn.execute(
-            "SELECT COALESCE(SUM(cost_usd), 0) FROM copper_turns "
-            "WHERE substr(created_at, 1, 10) = ?",
-            (day,),
-        ).fetchone()[0]
-        days.append({"date": day, "cost_usd": round(cost, 4)})
-    month = now.strftime("%Y-%m")
-    month_cost = conn.execute(
-        "SELECT COALESCE(SUM(cost_usd), 0) FROM copper_turns WHERE substr(created_at, 1, 7) = ?",
-        (month,),
-    ).fetchone()[0]
+        days.append({"date": day, "cost_usd": round(ai_cost(day), 4)})
+    month_cost = ai_cost(now.strftime("%Y-%m"))
     cap = settings.openrouter_monthly_cap
     days_in_month = calendar.monthrange(now.year, now.month)[1]
 

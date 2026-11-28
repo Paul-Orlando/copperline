@@ -45,6 +45,10 @@ def base_url(tmp_path_factory, market) -> str:
         session_secret="browser-tests",
         openrouter_api_key="",
         support_reply_seconds=0,  # the simulated team reply is due straight away in tests
+        # Every browser visitor comes from 127.0.0.1, so the per-address backstop (30 AI
+        # messages an hour in production) would count the whole suite as one network. It has
+        # its own tests in tests/test_limits.py; the per-visitor limits stay at their defaults.
+        ai_messages_per_address_per_hour=1000,
     )
     # Copper talks to a fake model: browser tests never call the real AI.
     model = FakeModel(respond=scripted_respond)

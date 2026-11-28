@@ -173,6 +173,12 @@ function formMessage(id, text, error = false) {
   p.classList.toggle("error", error);
 }
 
+/** On a slow connection a form can be sent before the screen's data (with the topic list) has
+ * arrived: wait for it, so the case or callback goes out with the default topic shown. */
+async function topicsReady() {
+  if (!loaded) await load();
+}
+
 /** Open a case from the form (a description is required). */
 async function openCase(event) {
   event.preventDefault();
@@ -182,6 +188,7 @@ async function openCase(event) {
     $("case-description").focus();
     return;
   }
+  await topicsReady();
   const res = await postJSON("/api/support/cases", { topic: $("case-topic").value, description });
   if (!res.ok) {
     formMessage("case-message", res.error, true);
@@ -211,6 +218,7 @@ async function closeCase(c, button) {
 /** Request a callback from the form (name and time are required). */
 async function requestCallback(event) {
   event.preventDefault();
+  await topicsReady();
   const body = {
     name: $("callback-name").value.trim(),
     preferred_time: $("callback-time").value.trim(),

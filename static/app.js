@@ -94,7 +94,9 @@ async function boot() {
     news.load(),
     copper.load(),
   ]);
-  select({ ticker: state.watchlist[0] || "AAPL" });
+  // On a slow connection the watchlist can be used before everything above has loaded: keep a
+  // ticker the visitor has already picked instead of switching the chart and ticket under them.
+  if (!state.selected) select({ ticker: state.watchlist[0] || "AAPL" });
   // Opened straight on #analytics: the page was set before Analytics was listening.
   if (document.body.dataset.page === "analytics") analytics.load();
   if (document.body.dataset.page === "help") help.load();
