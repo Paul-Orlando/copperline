@@ -1,5 +1,6 @@
 // Small JSON helpers. Every figure on screen comes from these server responses.
 
+/** A JSON request; never throws: returns {ok, status, data, error} with a plain error. */
 async function request(method, url, body) {
   const options = { method, headers: { Accept: "application/json" }, cache: "no-store" };
   if (body !== undefined) {

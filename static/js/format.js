@@ -2,10 +2,12 @@
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
+/** Money as $1,234.56. */
 export function money(value) {
   return usd.format(value);
 }
 
+/** Money with a sign: +$1.55, -$1.55, or $0.00 with none. */
 export function signedMoney(value) {
   const sign = value > 0 ? "+" : value < 0 ? "-" : "";
   return sign + usd.format(Math.abs(value));
@@ -17,14 +19,17 @@ export function signedPct(value, digits = 2) {
   return `${sign}${Math.abs(value).toFixed(digits)}%`;
 }
 
+/** A percentage with two decimals, no sign. */
 export function pct(value, digits = 2) {
   return `${Number(value).toFixed(digits)}%`;
 }
 
+/** Shares with up to 4 decimals and thousands separators. */
 export function shares(value) {
   return Number(value).toLocaleString("en-US", { maximumFractionDigits: 4 });
 }
 
+/** "up", "down" or "flat" for a signed value. */
 export function direction(value) {
   return value > 0 ? "up" : value < 0 ? "down" : "flat";
 }
@@ -49,6 +54,7 @@ export function renderChange(el, value, parts) {
   else el.append(arrow, word, document.createTextNode(parts.join(" ")));
 }
 
+/** A stored timestamp as the visitor's local hours and minutes. */
 export function timeOfDay(iso) {
   const date = new Date(iso);
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

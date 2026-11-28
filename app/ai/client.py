@@ -39,6 +39,7 @@ KINDS = {
     "timeout": "the call took longer than the time limit",
     "provider": "the provider refused or failed the call",
     "malformed": "the reply wasn't the JSON asked for, twice",
+    "budget": "the demo's daily AI budget is used up (demo-saver mode until midnight UTC)",
 }
 
 
@@ -46,6 +47,7 @@ class AIError(ProviderError):
     """A failed AI call. `kind` is one of KINDS; `calls` holds the attempts that were made."""
 
     def __init__(self, kind: str, detail: str = "", calls: list[CallRecord] | None = None):
+        """Keep the kind (for the fallback and the audit) and the calls made."""
         super().__init__(f"{KINDS.get(kind, kind)}{': ' + detail if detail else ''}")
         self.kind = kind
         self.detail = detail
@@ -58,12 +60,17 @@ class MalformedReply(ValueError):
 
 @dataclass
 class AIReply:
+    """A validated JSON reply and the calls it took (one, or two after a retry)."""
+
     data: dict
     calls: list[CallRecord]
 
 
 class AIClient:
+    """The one place the app calls the AI: OpenRouter through the OpenAI SDK."""
+
     def __init__(self, settings: Settings, http_client: httpx.Client | None = None):
+        """Build the OpenAI client for OpenRouter (an http_client can be injected for tests)."""
         if not settings.openrouter_api_key:
             raise AIError("no_key")
         self.settings = settings
@@ -130,6 +137,7 @@ class AIClient:
         raise AIError("malformed", problem, calls)
 
     def _call(self, options: dict, calls: list[CallRecord]) -> tuple[str, CallRecord]:
+        """One request, logged; raises AIError on any failure (never retried here)."""
         started = time.perf_counter()
         call = CallRecord(model=self.model, provider="")
         calls.append(call)
@@ -165,6 +173,7 @@ class AIClient:
         return choice.message.content or "", call
 
     def _failed(self, call, started, kind, detail, calls) -> AIError:
+        """Record a failed call and build the AIError for it."""
         call.seconds = round(time.perf_counter() - started, 3)
         call.provider = call.provider or "none"
         call.error = f"{kind}: {detail}"[:300]
@@ -172,7 +181,35 @@ class AIClient:
         return AIError(kind, detail[:300], calls)
 
 
+def describe_calls(audit: dict, after_fallback: str = "") -> list[str]:
+    """The AI calls of one stored turn in plain words, for the "Why did ... do that?" views.
+
+    `after_fallback` finishes the sentence when the scripted assistant answered (Copper adds
+    "so nothing was traded by the AI").
+    """
+    lines = []
+    for call in audit.get("calls", []):
+        if call["provider"] == "stub":
+            lines.append("The scripted assistant answered (no AI call, no cost).")
+            continue
+        line = (
+            f"{call['model']}, served by {call['provider']}: {call['prompt_tokens']:,} tokens "
+            f"in, {call['completion_tokens']:,} out, ${call['cost_usd']:.4f}, "
+            f"{call['seconds']:.1f} s."
+        )
+        if call.get("error"):
+            line += f" Problem: {call['error']}."
+        lines.append(line)
+    kind = audit.get("fallback")
+    if kind == "budget":
+        lines.insert(0, f"Demo-saver mode: {KINDS['budget']}, so no AI call was made.")
+    elif kind:
+        lines.insert(0, f"The AI was unavailable ({KINDS.get(kind, kind)}){after_fallback}.")
+    return lines or ["No AI call was made."]
+
+
 def _call_line(call: CallRecord) -> str:
+    """The log line for one call: model, provider, tokens, cost and time."""
     return (
         f"model={call.model} provider={call.provider} tokens_in={call.prompt_tokens} "
         f"tokens_out={call.completion_tokens} cost=${call.cost_usd:.6f} seconds={call.seconds}"
@@ -180,6 +217,7 @@ def _call_line(call: CallRecord) -> str:
 
 
 def _error_message(exc: openai.APIStatusError) -> str:
+    """A short, safe description of a provider error (no secrets)."""
     body = exc.body if isinstance(exc.body, dict) else {}
     error = body.get("error", body) if isinstance(body, dict) else {}
     if isinstance(error, dict) and error.get("message"):
@@ -188,6 +226,7 @@ def _error_message(exc: openai.APIStatusError) -> str:
 
 
 def _parse(content: str) -> dict:
+    """The reply text as JSON; MalformedReply if it isn't."""
     text = (content or "").strip()
     if text.startswith("```"):
         text = text.strip("`").removeprefix("json").strip()

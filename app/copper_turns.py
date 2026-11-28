@@ -8,34 +8,30 @@ import hashlib
 import hmac
 import json
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass
 from decimal import Decimal
 
-from app import orders, portfolio
+from app import limits, orders, portfolio
 from app.agents import copper
 from app.agents.base import AgentResult, Turn
 from app.agents.context import AUTO_MAX_ORDER, AUTO_MAX_PER_MESSAGE
-from app.ai.client import KINDS, AIClient
+from app.ai.client import AIClient, describe_calls
 from app.db import now_iso, record_limit_hit, transaction
+from app.limits import Limited  # noqa: F401  (re-exported: the APIs catch it from here)
 from app.market import Market
 from app.money import fmt_money, fmt_shares
+from app.settings import Settings
 from app.trading import OrderRejected, mark_source, place_market_order
 
-MESSAGES_PER_HOUR = 15  # per visitor
-ADDRESS_MESSAGES_PER_HOUR = 60  # per address: the backstop against many guest sessions
-TURNS_SHOWN = 40
+TURNS_SHOWN = 40  # turns returned with the panel
 MAX_MESSAGE_CHARS = 1000
 
 
-class Limited(Exception):
-    def __init__(self, message: str, kind: str = "copper_visitor"):
-        super().__init__(message)
-        self.message = message
-        self.kind = kind  # "copper_visitor" or "copper_address", for the Operations totals
-
-
 class CardError(Exception):
+    """A card or turn that can't be acted on, with a plain message and HTTP status."""
+
     def __init__(self, message: str, status_code: int = 400):
+        """Keep the plain message and the HTTP status for the API."""
         super().__init__(message)
         self.message = message
         self.status_code = status_code
@@ -46,57 +42,45 @@ def address_key(address: str, secret: str) -> str:
     return hmac.new(secret.encode(), address.encode(), hashlib.sha256).hexdigest()[:24]
 
 
-def _hour_ago() -> str:
-    return (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
 # --- auto-execute ------------------------------------------------------------------------------
 
 
 def auto_execute_on(conn: sqlite3.Connection, user_id: str) -> bool:
+    """Whether this visitor has auto-execute switched on."""
     row = conn.execute("SELECT auto_execute FROM users WHERE user_id = ?", (user_id,)).fetchone()
     return bool(row and row["auto_execute"])
 
 
 def set_auto_execute(conn: sqlite3.Connection, user_id: str, on: bool) -> None:
+    """Switch auto-execute on or off for this visitor."""
     conn.execute("UPDATE users SET auto_execute = ? WHERE user_id = ?", (int(on), user_id))
 
 
 # --- turns -------------------------------------------------------------------------------------
 
 
-def start_turn(conn: sqlite3.Connection, user_id: str, address: str, message: str) -> int:
-    """Check the hourly limits and reserve a turn. Raises Limited when a limit is reached."""
-    since = _hour_ago()
-    with transaction(conn):
-        mine = conn.execute(
-            "SELECT COUNT(*) FROM copper_turns WHERE user_id = ? AND created_at >= ?",
-            (user_id, since),
-        ).fetchone()[0]
-        if mine >= MESSAGES_PER_HOUR:
-            raise Limited(
-                f"You've reached the limit of {MESSAGES_PER_HOUR} messages to Copper an hour. "
-                "You can still trade with the order ticket; Copper will be back within the hour."
-            )
-        shared = conn.execute(
-            "SELECT COUNT(*) FROM copper_turns WHERE address = ? AND created_at >= ?",
-            (address, since),
-        ).fetchone()[0]
-        if shared >= ADDRESS_MESSAGES_PER_HOUR:
-            raise Limited(
-                "Copper has had too many messages from your network this hour. "
-                "You can still trade with the order ticket; please try Copper again later.",
-                kind="copper_address",
-            )
-        cur = conn.execute(
-            "INSERT INTO copper_turns (user_id, address, message, status, created_at) "
-            "VALUES (?, ?, ?, 'pending', ?)",
-            (user_id, address, message, now_iso()),
-        )
-    return cur.lastrowid
+def start_turn(
+    conn: sqlite3.Connection, settings: Settings, user_id: str, address: str, message: str
+) -> int:
+    """Check Copper's hourly limits (per visitor, and per address across both agents) and
+    reserve a turn. Raises Limited when a limit is reached."""
+    per_visitor = settings.copper_messages_per_hour
+    return limits.reserve_turn(
+        conn,
+        "copper_turns",
+        user_id,
+        address,
+        message,
+        per_visitor=per_visitor,
+        per_address=settings.ai_messages_per_address_per_hour,
+        over_visitor=f"You've reached the limit of {per_visitor} messages to Copper an hour. "
+        "You can still trade with the order ticket; Copper will be back within the hour.",
+        agent="Copper",
+    )
 
 
 def history(conn: sqlite3.Connection, user_id: str, before_id: int) -> list[Turn]:
+    """The visitor's recent turns, as history for the next message (with suggestions)."""
     rows = conn.execute(
         "SELECT message, reply, suggestion FROM copper_turns "
         "WHERE user_id = ? AND id < ? AND status = 'done' ORDER BY id DESC LIMIT ?",
@@ -112,14 +96,16 @@ def history(conn: sqlite3.Connection, user_id: str, before_id: int) -> list[Turn
 def run_turn(
     conn: sqlite3.Connection,
     market: Market,
+    settings: Settings,
     user_id: str,
     address: str,
     message: str,
     client: AIClient | None,
 ) -> dict:
-    """One message to Copper: limits, the agent (AI or fallback), then store everything."""
+    """One message to Copper: limits, the agent (AI, or the scripted assistant in demo-saver
+    mode or when the AI fails), then store everything."""
     message = " ".join(message.split())[:MAX_MESSAGE_CHARS]
-    turn_id = start_turn(conn, user_id, address, message)
+    turn_id = start_turn(conn, settings, user_id, address, message)
     try:
         result = copper.handle_message(
             user_id,
@@ -130,6 +116,8 @@ def run_turn(
             engine="ai",
             auto_execute=auto_execute_on(conn, user_id),
             client=client,
+            saver=limits.saver_mode(conn, settings),
+            trades_per_hour=settings.trades_per_hour,
         )
     except Exception:
         conn.execute("UPDATE copper_turns SET status = 'failed' WHERE id = ?", (turn_id,))
@@ -139,6 +127,7 @@ def run_turn(
 
 
 def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: AgentResult):
+    """Store the reply, the call figures, the audit and the cards for a turn."""
     calls = result.calls
     served = [c for c in calls if not c.error] or calls
     audit = {
@@ -194,6 +183,7 @@ def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: Ag
 
 
 def _card_view(row: sqlite3.Row) -> dict:
+    """A stored card as the panel shows it."""
     card = json.loads(row["card"])
     return {
         "id": row["id"],
@@ -226,6 +216,7 @@ def _card_view(row: sqlite3.Row) -> dict:
 
 
 def _turn_view(row: sqlite3.Row, cards: list[dict]) -> dict:
+    """A stored turn as the panel shows it."""
     return {
         "id": row["id"],
         "message": row["message"],
@@ -237,6 +228,7 @@ def _turn_view(row: sqlite3.Row, cards: list[dict]) -> dict:
 
 
 def _cards_for(conn: sqlite3.Connection, user_id: str, turn_ids: list[int]) -> dict:
+    """This visitor's cards for some turns, grouped by turn."""
     by_turn: dict[int, list[dict]] = {t: [] for t in turn_ids}
     if not turn_ids:
         return by_turn
@@ -251,6 +243,7 @@ def _cards_for(conn: sqlite3.Connection, user_id: str, turn_ids: list[int]) -> d
 
 
 def get_turn(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
+    """One of this visitor's turns with its cards (404 if it isn't theirs)."""
     row = conn.execute(
         "SELECT * FROM copper_turns WHERE id = ? AND user_id = ?", (turn_id, user_id)
     ).fetchone()
@@ -260,6 +253,7 @@ def get_turn(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
 
 
 def list_turns(conn: sqlite3.Connection, user_id: str, limit: int = TURNS_SHOWN) -> list[dict]:
+    """This visitor's recent turns with their cards, oldest first."""
     rows = conn.execute(
         "SELECT * FROM copper_turns WHERE user_id = ? AND status = 'done' ORDER BY id DESC LIMIT ?",
         (user_id, limit),
@@ -290,6 +284,7 @@ def _claim(conn: sqlite3.Connection, user_id: str, card_id: int) -> sqlite3.Row:
 
 
 def _settle(conn, user_id, card_id, status, reason=None, order_id=None) -> None:
+    """Set a card's final status (and its reason or order number)."""
     conn.execute(
         "UPDATE order_cards SET status = ?, reason = ?, order_id = ?, updated_at = ? "
         "WHERE id = ? AND user_id = ?",
@@ -298,125 +293,176 @@ def _settle(conn, user_id, card_id, status, reason=None, order_id=None) -> None:
 
 
 def _card(conn, user_id, card_id) -> dict:
+    """One card as the panel shows it."""
     row = conn.execute(
         "SELECT * FROM order_cards WHERE id = ? AND user_id = ?", (card_id, user_id)
     ).fetchone()
     return _card_view(row)
 
 
-def approve_card(conn: sqlite3.Connection, market: Market, user_id: str, card_id: int) -> dict:
-    """Carry out a card. Trades go through the trading engine, so Risk checks them again."""
-    row = _claim(conn, user_id, card_id)
-    card = json.loads(row["card"])
-    result: dict = {}
-    if row["kind"] == "trade" and card.get("order_type", "market") != "market":
-        _approve_pending(conn, market, user_id, card_id, row, card, result)
-    elif row["kind"] == "alert":
-        try:
-            alert = orders.create_alert(
-                conn, market, user_id, row["ticker"], card["condition"], card["alert_price"]
-            )
-        except OrderRejected as exc:
-            _settle(conn, user_id, card_id, "failed", exc.reason)
-            result["message"] = f"No alert set. {exc.reason}"
-        else:
-            _settle(conn, user_id, card_id, "approved")
-            result["alert"] = alert
-            result["message"] = (
-                f"Alert set: {alert['ticker']} {alert['condition']} "
-                f"{fmt_money(alert['price'])}. It triggers once."
-            )
-        result["orders_changed"] = True
-    elif row["kind"] == "cancel":
-        try:
-            order = orders.cancel_order(conn, user_id, int(card["order_id"]))
-        except orders.NotFound as exc:
-            _settle(conn, user_id, card_id, "failed", exc.message)
-            result["message"] = f"Nothing cancelled. {exc.message}"
-        else:
-            _settle(conn, user_id, card_id, "approved", order_id=order["id"])
-            result["message"] = f"Cancelled: {order['description']}."
-        result["orders_changed"] = True
-    elif row["kind"] == "trade":
-        try:
-            fill = place_market_order(
-                conn,
-                market,
-                user_id,
-                row["ticker"],
-                card["side"],
-                quantity=Decimal(str(card["quantity"])),
-            )
-        except OrderRejected as exc:
-            if exc.status_code == 429:  # the hourly trade limit: the card can wait
-                _settle(conn, user_id, card_id, "proposed")
-                record_limit_hit(conn, "trades")
-                raise CardError(exc.reason, 429) from exc
-            _settle(conn, user_id, card_id, "failed", exc.reason)
-            result["message"] = f"Not traded. {exc.reason}"
-        else:
-            mark_source(conn, user_id, fill.order_id, "copper")
-            _settle(conn, user_id, card_id, "approved", order_id=fill.order_id)
-            result["order"] = fill.as_dict()
-            verb = "Bought" if fill.side == "buy" else "Sold"
-            result["message"] = (
-                f"{verb} {fmt_shares(fill.quantity)} {fill.ticker} at {fmt_money(fill.price)} "
-                f"({fmt_money(fill.cost)})."
-            )
-    else:
-        ticker, action = row["ticker"], card.get("action")
-        if action == "add":
-            changed = portfolio.add_to_watchlist(conn, user_id, ticker)
-            done, why = f"{ticker} was added to your watchlist.", "already on your watchlist"
-        else:
-            changed = portfolio.remove_from_watchlist(conn, user_id, ticker)
-            done, why = f"{ticker} was removed from your watchlist.", "not on your watchlist"
-        if changed:
-            _settle(conn, user_id, card_id, "approved")
-            result["message"] = done
-        else:
-            reason = f"Nothing changed: {ticker} is {why}."
-            _settle(conn, user_id, card_id, "failed", reason)
-            result["message"] = reason
-        result["watchlist_changed"] = changed
-    result["card"] = _card(conn, user_id, card_id)
-    return result
+@dataclass(frozen=True)
+class _Approval:
+    """What a card handler needs: the visitor, the card and where to put the result."""
+
+    conn: sqlite3.Connection
+    market: Market
+    user_id: str
+    card_id: int
+    ticker: str
+    card: dict
+    trades_per_hour: int | None
+    result: dict
+
+    def settle(self, status: str, reason: str | None = None, order_id: int | None = None):
+        """Set this card's status."""
+        _settle(self.conn, self.user_id, self.card_id, status, reason, order_id)
+
+    def trade_limit_reached(self, exc: OrderRejected) -> CardError:
+        """The hourly trade limit: the card goes back to waiting, and the visitor is told."""
+        self.settle("proposed")
+        record_limit_hit(self.conn, "trades")
+        return CardError(exc.reason, 429)
 
 
-def _approve_pending(conn, market, user_id, card_id, row, card, result) -> None:
-    """A limit, stop or stop-limit card: place the order (Risk runs again) to wait as open."""
+def _approve_market(a: _Approval) -> None:
+    """A market order: fills now through the trading engine (Risk runs again)."""
     try:
-        placed = orders.place_order(
-            conn,
-            market,
-            user_id,
-            row["ticker"],
-            card["side"],
-            card["order_type"],
-            quantity=Decimal(str(card["quantity"])),
-            limit_price=card.get("limit_price"),
-            stop_price=card.get("stop_price"),
+        fill = place_market_order(
+            a.conn,
+            a.market,
+            a.user_id,
+            a.ticker,
+            a.card["side"],
+            quantity=Decimal(str(a.card["quantity"])),
+            trades_per_hour=a.trades_per_hour,
         )
     except OrderRejected as exc:
         if exc.status_code == 429:
-            _settle(conn, user_id, card_id, "proposed")
-            record_limit_hit(conn, "trades")
-            raise CardError(exc.reason, 429) from exc
-        _settle(conn, user_id, card_id, "failed", exc.reason)
-        result["message"] = f"Order not placed. {exc.reason}"
-    else:
-        order = placed["order"]
-        mark_source(conn, user_id, order["id"], "copper")
-        _settle(conn, user_id, card_id, "approved", order_id=order["id"])
-        result["open_order"] = order
-        result["message"] = (
-            f"{order['type_name'].capitalize()} order placed: {order['description']}. "
-            "It waits in Orders & alerts until the price gets there."
+            raise a.trade_limit_reached(exc) from exc
+        a.settle("failed", exc.reason)
+        a.result["message"] = f"Not traded. {exc.reason}"
+        return
+    mark_source(a.conn, a.user_id, fill.order_id, "copper")
+    a.settle("approved", order_id=fill.order_id)
+    verb = "Bought" if fill.side == "buy" else "Sold"
+    a.result["order"] = fill.as_dict()
+    a.result["message"] = (
+        f"{verb} {fmt_shares(fill.quantity)} {fill.ticker} at {fmt_money(fill.price)} "
+        f"({fmt_money(fill.cost)})."
+    )
+
+
+def _approve_pending(a: _Approval) -> None:
+    """A limit, stop or stop-limit order: placed to wait as open (Risk runs again)."""
+    a.result["orders_changed"] = True
+    try:
+        placed = orders.place_order(
+            a.conn,
+            a.market,
+            a.user_id,
+            a.ticker,
+            a.card["side"],
+            a.card["order_type"],
+            quantity=Decimal(str(a.card["quantity"])),
+            limit_price=a.card.get("limit_price"),
+            stop_price=a.card.get("stop_price"),
+            trades_per_hour=a.trades_per_hour,
         )
-    result["orders_changed"] = True
+    except OrderRejected as exc:
+        if exc.status_code == 429:
+            raise a.trade_limit_reached(exc) from exc
+        a.settle("failed", exc.reason)
+        a.result["message"] = f"Order not placed. {exc.reason}"
+        return
+    order = placed["order"]
+    mark_source(a.conn, a.user_id, order["id"], "copper")
+    a.settle("approved", order_id=order["id"])
+    a.result["open_order"] = order
+    a.result["message"] = (
+        f"{order['type_name'].capitalize()} order placed: {order['description']}. "
+        "It waits in Orders & alerts until the price gets there."
+    )
+
+
+def _approve_alert(a: _Approval) -> None:
+    """A price alert: created now; it notifies once and never trades."""
+    a.result["orders_changed"] = True
+    try:
+        alert = orders.create_alert(
+            a.conn, a.market, a.user_id, a.ticker, a.card["condition"], a.card["alert_price"]
+        )
+    except OrderRejected as exc:
+        a.settle("failed", exc.reason)
+        a.result["message"] = f"No alert set. {exc.reason}"
+        return
+    a.settle("approved")
+    a.result["alert"] = alert
+    a.result["message"] = (
+        f"Alert set: {alert['ticker']} {alert['condition']} {fmt_money(alert['price'])}. "
+        "It triggers once."
+    )
+
+
+def _approve_cancel(a: _Approval) -> None:
+    """Cancel one of the visitor's open orders (it may have filled or gone meanwhile)."""
+    a.result["orders_changed"] = True
+    try:
+        order = orders.cancel_order(a.conn, a.user_id, int(a.card["order_id"]))
+    except orders.NotFound as exc:
+        a.settle("failed", exc.message)
+        a.result["message"] = f"Nothing cancelled. {exc.message}"
+        return
+    a.settle("approved", order_id=order["id"])
+    a.result["message"] = f"Cancelled: {order['description']}."
+
+
+def _approve_watchlist(a: _Approval) -> None:
+    """Add a ticker to the watchlist, or remove one (it may have changed meanwhile)."""
+    adding = a.card.get("action") == "add"
+    if adding:
+        changed = portfolio.add_to_watchlist(a.conn, a.user_id, a.ticker)
+        done, why = f"{a.ticker} was added to your watchlist.", "already on your watchlist"
+    else:
+        changed = portfolio.remove_from_watchlist(a.conn, a.user_id, a.ticker)
+        done, why = f"{a.ticker} was removed from your watchlist.", "not on your watchlist"
+    a.result["watchlist_changed"] = changed
+    if changed:
+        a.settle("approved")
+        a.result["message"] = done
+    else:
+        reason = f"Nothing changed: {a.ticker} is {why}."
+        a.settle("failed", reason)
+        a.result["message"] = reason
+
+
+def approve_card(
+    conn: sqlite3.Connection,
+    market: Market,
+    user_id: str,
+    card_id: int,
+    trades_per_hour: int | None = None,
+) -> dict:
+    """Carry out a card. Trades go through the trading engine, so Risk checks them again."""
+    row = _claim(conn, user_id, card_id)
+    card = json.loads(row["card"])
+    approval = _Approval(
+        conn, market, user_id, card_id, row["ticker"], card, trades_per_hour, result={}
+    )
+    if row["kind"] == "trade":
+        pending = card.get("order_type", "market") != "market"
+        handler = _approve_pending if pending else _approve_market
+    else:
+        handler = {
+            "alert": _approve_alert,
+            "cancel": _approve_cancel,
+            "watchlist": _approve_watchlist,
+        }[row["kind"]]
+    handler(approval)
+    return {**approval.result, "card": _card(conn, user_id, card_id)}
 
 
 def decline_card(conn: sqlite3.Connection, user_id: str, card_id: int) -> dict:
+    """Decline a card that's waiting: nothing changes."""
     _claim(conn, user_id, card_id)
     _settle(conn, user_id, card_id, "declined")
     return {"card": _card(conn, user_id, card_id), "message": "Declined. Nothing was changed."}
@@ -426,6 +472,7 @@ def decline_card(conn: sqlite3.Connection, user_id: str, card_id: int) -> dict:
 
 
 def _describe_card(card: dict) -> str:
+    """A card in words, for the audit."""
     if card["kind"] == "watchlist":
         where = "to" if card["action"] == "add" else "from"
         return f"{card['action'].capitalize()} {card['ticker']} {where} your watchlist"
@@ -451,6 +498,7 @@ def _describe_card(card: dict) -> str:
 
 
 def _card_status(card: dict) -> str:
+    """A card's status in words, for the audit."""
     status = card["status"]
     if status == "proposed":
         return "waiting for your approval"
@@ -511,23 +559,8 @@ def turn_details(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
     given.append("Every figure came from the Copperline server; Copper is told not to calculate.")
     sections.append({"title": "What Copper was given", "items": given})
 
-    calls = []
-    for call in audit.get("calls", []):
-        if call["provider"] == "stub":
-            calls.append("The scripted assistant answered (no AI call, no cost).")
-            continue
-        line = (
-            f"{call['model']}, served by {call['provider']}: {call['prompt_tokens']:,} tokens "
-            f"in, {call['completion_tokens']:,} out, ${call['cost_usd']:.4f}, "
-            f"{call['seconds']:.1f} s."
-        )
-        if call.get("error"):
-            line += f" Problem: {call['error']}."
-        calls.append(line)
-    if audit.get("fallback"):
-        reason = KINDS.get(audit["fallback"], audit["fallback"])
-        calls.insert(0, f"The AI was unavailable ({reason}), so nothing was traded by the AI.")
-    sections.append({"title": "The AI call", "items": calls or ["No AI call was made."]})
+    calls = describe_calls(audit, after_fallback=", so nothing was traded by the AI")
+    sections.append({"title": "The AI call", "items": calls})
 
     checks = [c["detail"] for c in audit.get("checks", [])]
     if audit.get("withheld"):

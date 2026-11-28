@@ -2,7 +2,6 @@
 
 import pytest
 
-from app import copper_turns
 from app.copper_api import copper_client
 from app.main import app
 from tests.conftest import buy
@@ -139,17 +138,25 @@ def test_no_api_key_uses_the_fallback(client):
 
 
 def test_visitor_message_limit(client, copper_model):
-    for _ in range(copper_turns.MESSAGES_PER_HOUR):
-        assert say(client, "hello").status_code == 200
+    # COPPER_MESSAGES_PER_HOUR defaults to 10 for the public demo.
+    for left in range(9, -1, -1):
+        res = say(client, "hello")
+        assert res.status_code == 200 and res.json()["limits"]["remaining"] == left
     res = say(client, "hello")
     assert res.status_code == 429
-    assert "limit of 15 messages to Copper an hour" in res.json()["error"]
-    assert len(copper_model.requests) == 15  # the limited message never reached the model
+    assert "limit of 10 messages to Copper an hour" in res.json()["error"]
+    assert len(copper_model.requests) == 10  # the limited message never reached the model
 
 
-def test_address_backstop(make_client, copper_model, monkeypatch):
-    monkeypatch.setattr(copper_turns, "ADDRESS_MESSAGES_PER_HOUR", 4)
-    visitors = [make_client() for _ in range(3)]  # same address, separate guest sessions
+def test_the_copper_limit_is_a_setting(make_client, copper_model):
+    client = make_client(copper_messages_per_hour=2)
+    assert say(client, "a").status_code == 200 and say(client, "b").status_code == 200
+    assert say(client, "c").status_code == 429
+
+
+def test_address_backstop(make_client, copper_model):
+    # Same address, separate guest sessions (each client installs the same settings).
+    visitors = [make_client(ai_messages_per_address_per_hour=4) for _ in range(3)]
     codes = [say(v, "hello").status_code for v in visitors for _ in range(2)]
     assert codes == [200, 200, 200, 200, 429, 429]
     assert "too many messages from your network" in say(visitors[0], "hi").json()["error"]

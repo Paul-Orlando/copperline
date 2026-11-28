@@ -17,7 +17,10 @@ from app.trading import OrderRejected
 
 
 class CardRefused(Exception):
+    """A proposal that can't become a card (unknown ticker, bad size), with the reason."""
+
     def __init__(self, reason: str):
+        """Keep the plain reason for the reply and the audit."""
         super().__init__(reason)
         self.reason = reason
 
@@ -35,6 +38,7 @@ def trade_card(
     limit_price=None,
     stop_price=None,
 ) -> Proposal:
+    """A trade card with Risk's verdict; market orders are checked at the current price."""
     ticker, side = normalize(ticker), side.strip().lower()
     order_type = (order_type or "market").strip().lower().replace("-", "_")
     if order_type not in orders.ORDER_TYPES:
@@ -82,6 +86,7 @@ def trade_card(
 def _pending_card(
     conn, market, user_id, ticker, side, order_type, qty, amount, limit_price, stop_price
 ) -> Proposal:
+    """A limit, stop or stop-limit card, checked at its trigger price."""
     try:
         p = orders.check_pending(
             conn, market, user_id, ticker, side, order_type, qty, amount, limit_price, stop_price
@@ -106,6 +111,7 @@ def _pending_card(
 
 
 def watchlist_card(conn: sqlite3.Connection, user_id: str, action: str, ticker: str) -> Proposal:
+    """A card to add a ticker to the watchlist or remove one."""
     symbol = normalize(ticker)
     if symbol not in TICKERS:
         raise CardRefused(unknown_ticker_message(ticker))
@@ -120,6 +126,7 @@ def watchlist_card(conn: sqlite3.Connection, user_id: str, action: str, ticker: 
 
 
 def alert_card(market: Market, ticker: str, condition: str, price) -> Proposal:
+    """A price-alert card (the level must be on the right side of the price)."""
     try:
         symbol, condition, level = orders.check_alert(market, ticker, condition, price)
     except OrderRejected as exc:

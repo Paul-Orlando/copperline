@@ -5,6 +5,7 @@ import { announce } from "./state.js";
 
 const SHOW_MS = 9000;
 
+/** Show a toast and announce it (it stays while hovered). */
 export function toast(message, { kind = "info", urgent = false } = {}) {
   const box = document.getElementById("toasts");
   const item = document.createElement("div");

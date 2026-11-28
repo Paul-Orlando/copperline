@@ -2,26 +2,23 @@
 // Copperline Support chat (with "Why did Support do that?"). Text is set with textContent only.
 
 import { getJSON, postJSON } from "./api.js";
+import { showDetails } from "./details.js";
+import { $, el } from "./dom.js";
 import { timeOfDay } from "./format.js";
+import { renderLimitNote } from "./limits.js";
 import { announce, on } from "./state.js";
 
-const $ = (id) => document.getElementById(id);
-let loaded = false;
-let sending = false;
+let loaded = false; // the static content (contact, team, articles) is drawn once
+let sending = false; // one chat message at a time
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
+/** True while the Help screen is showing (desktop page or phone view). */
 function visible() {
   return document.body.dataset.page === "help" || document.body.dataset.view === "help";
 }
 
 // --- static content -----------------------------------------------------------------------------
 
+/** The (fictional) contact card, with phone and email links. */
 function renderContact(c) {
   const rows = [
     ["Client support", c.support_phone, `tel:+1${c.support_phone.replace(/\D/g, "")}`],
@@ -47,6 +44,7 @@ function renderContact(c) {
   );
 }
 
+/** The four (fictional) support staff and what each handles. */
 function renderTeam(team) {
   $("team-list").replaceChildren(
     ...team.map((m) => {
@@ -61,6 +59,7 @@ function renderTeam(team) {
   );
 }
 
+/** The help articles as expandable sections. */
 function renderArticles(articles) {
   $("articles-list").replaceChildren(
     ...articles.map((a) => {
@@ -72,6 +71,7 @@ function renderArticles(articles) {
   );
 }
 
+/** The topic choices for cases and callbacks. */
 function fillTopics(topics) {
   for (const id of ["case-topic", "callback-topic"]) {
     const select = $(id);
@@ -83,6 +83,7 @@ function fillTopics(topics) {
 
 const STATUS_WORDS = { operational: "Operational", degraded: "Degraded", down: "Down" };
 
+/** System status from the server's live checks. */
 async function loadStatus() {
   const res = await getJSON("/api/support/status");
   if (!res.ok) return;
@@ -109,6 +110,7 @@ async function loadStatus() {
 
 // --- cases and callbacks --------------------------------------------------------------------------
 
+/** The visitor's cases with status, routed team member and any simulated reply. */
 function renderCases(cases) {
   $("cases-list").replaceChildren(
     ...cases.map((c) => {
@@ -140,6 +142,7 @@ function renderCases(cases) {
   $("cases-empty").hidden = cases.length > 0;
 }
 
+/** The visitor's callback requests. */
 function renderCallbacks(callbacks) {
   $("callbacks-list").replaceChildren(
     ...callbacks.map((c) => {
@@ -156,18 +159,21 @@ function renderCallbacks(callbacks) {
   );
 }
 
+/** Fetch cases and callbacks together. */
 async function loadCases() {
   const [cases, callbacks] = await Promise.all([getJSON("/api/support/cases"), getJSON("/api/support/callbacks")]);
   if (cases.ok) renderCases(cases.data.cases);
   if (callbacks.ok) renderCallbacks(callbacks.data.callbacks);
 }
 
+/** A form's message line, marked as an error when it is one. */
 function formMessage(id, text, error = false) {
   const p = $(id);
   p.textContent = text;
   p.classList.toggle("error", error);
 }
 
+/** Open a case from the form (a description is required). */
 async function openCase(event) {
   event.preventDefault();
   const description = $("case-description").value.trim();
@@ -188,6 +194,7 @@ async function openCase(event) {
   loadCases();
 }
 
+/** Close a case, then move focus to the cases heading. */
 async function closeCase(c, button) {
   button.disabled = true;
   const res = await postJSON(`/api/support/cases/${c.id}/close`);
@@ -201,6 +208,7 @@ async function closeCase(c, button) {
   $("cases-heading").focus();
 }
 
+/** Request a callback from the form (name and time are required). */
 async function requestCallback(event) {
   event.preventDefault();
   const body = {
@@ -233,6 +241,7 @@ async function requestCallback(event) {
 
 // --- the support chat -----------------------------------------------------------------------------
 
+/** A support action in words, shown under the reply. */
 function actionLine(a) {
   if (a.kind === "case_created") return `Case ${a.reference} opened (${a.topic}), routed to ${a.team_member}.`;
   if (a.kind === "callback_requested") return `Callback ${a.reference} requested for ${a.preferred_time} with ${a.team_member}.`;
@@ -240,6 +249,7 @@ function actionLine(a) {
   return a.kind;
 }
 
+/** One exchange with Support: message, reply, actions and Details. */
 function renderTurn(turn) {
   const frag = document.createDocumentFragment();
   frag.append(el("p", "msg msg-you", turn.message));
@@ -249,18 +259,20 @@ function renderTurn(turn) {
   const details = el("button", "link-button details-link", "Details");
   details.type = "button";
   details.setAttribute("aria-label", "Details: why did Support do that?");
-  details.addEventListener("click", () => showDetails(turn.id, details));
+  details.addEventListener("click", () => showSupportDetails(turn.id, details));
   reply.append(details);
   frag.append(reply);
   return frag;
 }
 
+/** Add an exchange to the support conversation. */
 function addTurn(turn) {
   $("support-empty").hidden = true;
   $("support-log").append(renderTurn(turn));
   $("support-log").scrollTop = $("support-log").scrollHeight;
 }
 
+/** Send a message to Copperline Support and show the reply. */
 async function send(text) {
   const message = text.trim();
   if (!message || sending) return;
@@ -289,6 +301,7 @@ async function send(text) {
     return;
   }
   addTurn(res.data.turn);
+  renderLimitNote($("support-limit"), res.data.limits, "Copperline Support");
   renderCases(res.data.cases);
   renderCallbacks(res.data.callbacks);
   const done = res.data.turn.actions.map(actionLine).join(" ");
@@ -296,31 +309,14 @@ async function send(text) {
   input.focus();
 }
 
-async function showDetails(turnId, opener) {
-  const dialog = $("details-dialog");
-  const body = $("details-body");
-  $("details-heading").textContent = "Why did Support do that?";
-  body.replaceChildren(el("p", "muted", "Loading…"));
-  dialog.showModal();
-  $("details-close").focus();
-  dialog.addEventListener("close", () => opener.focus(), { once: true });
-  const res = await getJSON(`/api/support/turns/${turnId}/details`);
-  if (!res.ok) {
-    body.replaceChildren(el("p", "error", res.error));
-    return;
-  }
-  const parts = [el("p", "details-q", `You asked: “${res.data.message}”`)];
-  for (const section of res.data.sections) {
-    parts.push(el("h3", "", section.title));
-    const list = el("ul");
-    for (const item of section.items) list.append(el("li", "", item));
-    parts.push(list);
-  }
-  body.replaceChildren(...parts);
+/** "Why did Support do that?" for one reply (the shared Details dialog). */
+function showSupportDetails(turnId, opener) {
+  showDetails(`/api/support/turns/${turnId}/details`, "Why did Support do that?", opener);
 }
 
 // --- loading ----------------------------------------------------------------------------------------
 
+/** Draw the screen: static content once, then cases, callbacks, limits and status. */
 export async function load() {
   const res = await getJSON("/api/support");
   if (!res.ok) return;
@@ -334,9 +330,11 @@ export async function load() {
   }
   renderCases(res.data.cases);
   renderCallbacks(res.data.callbacks);
+  renderLimitNote($("support-limit"), res.data.limits, "Copperline Support");
   loadStatus();
 }
 
+/** Wire the chat, the forms and the refreshes while the screen is open. */
 export function init() {
   $("support-form").addEventListener("submit", (event) => {
     event.preventDefault();

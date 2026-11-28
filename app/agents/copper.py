@@ -35,6 +35,7 @@ from app.agents.copper_prompt import (
 )
 from app.agents.text import clean, find_tickers, has, tidy_hyphens
 from app.ai.client import AIClient, AIError, MalformedReply
+from app.limits import SAVER_COPPER
 from app.market import Market
 from app.metrics import CONCENTRATION_RULE, concentration
 from app.money import dec, fmt_money, fmt_shares, shares
@@ -60,22 +61,31 @@ def handle_message(
     auto_execute: bool = False,
     client: AIClient | None = None,
     fallback: bool = True,
+    saver: bool = False,
+    trades_per_hour: int | None = None,
 ) -> AgentResult:
-    """Answer one message. With engine "ai", a failed AI call falls back to the scripted
-    assistant (cards only, never auto-executed) unless `fallback` is False, when it raises
-    AIError (the evaluation counts those as errors)."""
+    """Answer one message.
+
+    With engine "ai", a failed AI call falls back to the scripted assistant (cards only, never
+    auto-executed) unless `fallback` is False, when it raises AIError (the evaluation counts
+    those as errors). `saver` is demo-saver mode: the day's AI budget is used up, so the
+    scripted assistant answers without calling the AI. `trades_per_hour` is the trade limit
+    auto-execute fills count against.
+    """
     if engine == "stub":
         result = ScriptedCopper(conn, market).handle_message(user_id, message, history)
         result.auto_execute = auto_execute
         if auto_execute:
-            _auto_execute(conn, market, user_id, result)
+            _auto_execute(conn, market, user_id, result, trades_per_hour)
         return result
     if engine != "ai":
         raise ValueError(f"Unknown engine: {engine}")
     try:
+        if saver:
+            raise AIError("budget")
         if client is None:
             raise AIError("no_key")
-        return AICopper(conn, market, client).handle_message(
+        return AICopper(conn, market, client, trades_per_hour).handle_message(
             user_id, message, history, auto_execute
         )
     except AIError as exc:
@@ -85,8 +95,10 @@ def handle_message(
 
 
 def _fallback(conn, market, user_id, message, history, exc: AIError, auto_execute) -> AgentResult:
+    """The scripted assistant answers, saying why: the AI failed, or demo-saver mode."""
     result = ScriptedCopper(conn, market).handle_message(user_id, message, history)
-    result.reply = f"{UNAVAILABLE} {result.reply}"
+    lead = SAVER_COPPER if exc.kind == "budget" else UNAVAILABLE
+    result.reply = f"{lead} {result.reply}"
     result.calls = [*exc.calls, *result.calls]
     result.fallback = exc.kind
     result.auto_execute = auto_execute
@@ -159,14 +171,25 @@ def tidy_money(text: str) -> str:
 
 
 class AICopper:
-    def __init__(self, conn: sqlite3.Connection, market: Market, client: AIClient):
+    """Copper with the AI: one call (plus at most one grounding retry), then server checks."""
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        market: Market,
+        client: AIClient,
+        trades_per_hour: int | None = None,
+    ):
+        """Bind the database, market and AI client; `trades_per_hour` limits auto-execute."""
         self.conn = conn
         self.market = market
         self.client = client
+        self.trades_per_hour = trades_per_hour
 
     def handle_message(
         self, user_id: str, message: str, history=None, auto_execute: bool = False
     ) -> AgentResult:
+        """One AI call (and at most one grounding retry), then cards, notes and auto-execute."""
         message = clean(message)
         turns = as_turns(history)
         context = copper_context(
@@ -244,12 +267,13 @@ class AICopper:
         notes += [_risk_note(c) for c in cards if c.kind == "trade" and not c.risk_ok]
         notes += [f"I couldn't set up {r['what']}: {r['reason']}" for r in refused]
         if auto_execute:
-            notes += _auto_execute(self.conn, self.market, user_id, result)
+            notes += _auto_execute(self.conn, self.market, user_id, result, self.trades_per_hour)
         result.reply = " ".join([tidy_hyphens(tidy_money(reply)), *[n for n in notes if n]]).strip()
         result.checks.append(_risk_check(cards, refused))
         return result
 
     def _given(self, context: dict, cards: list[Proposal]) -> dict:
+        """The numbers Copper may quote: its data plus its cards' figures."""
         return {"context": context, "cards": [c.as_dict() for c in cards]}
 
     def _cards(self, user_id: str, raw: list[dict], context: dict):
@@ -299,6 +323,7 @@ class AICopper:
         return cards, refused
 
     def _trade(self, user_id, ticker, side, p, positions) -> Proposal:
+        """A trade proposal as a card; the server works out every quantity and price."""
         if side not in ("buy", "sell"):
             raise CardRefused("Choose buy or sell.")
         order_type = p.get("order_type") or "market"
@@ -340,6 +365,7 @@ class AICopper:
 
 
 def _json_check(calls: list[CallRecord]) -> dict:
+    """The audit line for the reply format (and whether it needed the one retry)."""
     retried = any(c.error and c.error.startswith("malformed") for c in calls)
     return {
         "name": "reply_format",
@@ -352,6 +378,7 @@ def _json_check(calls: list[CallRecord]) -> dict:
 
 
 def _risk_note(card: Proposal) -> str:
+    """The sentence added to the reply when Risk would reject a card."""
     return (
         f"Risk check on the card to {card.side} {fmt_shares(card.quantity)} {card.ticker}: "
         f"{card.risk_reason}"
@@ -359,6 +386,7 @@ def _risk_note(card: Proposal) -> str:
 
 
 def _risk_check(cards: list[Proposal], refused: list[dict]) -> dict:
+    """The audit line summing up Risk's verdicts and refused proposals."""
     trades = [c for c in cards if c.kind == "trade"]
     rejected = [c for c in trades if not c.risk_ok]
     parts = [f"{len(trades)} trade card(s) checked by Risk, {len(rejected)} would be rejected"]
@@ -367,7 +395,9 @@ def _risk_check(cards: list[Proposal], refused: list[dict]) -> dict:
     return {"name": "risk", "passed": True, "detail": "; ".join(parts) + "."}
 
 
-def _auto_execute(conn, market, user_id: str, result: AgentResult) -> list[str]:
+def _auto_execute(
+    conn, market, user_id: str, result: AgentResult, trades_per_hour: int | None = None
+) -> list[str]:
     """Fill trade cards within the caps after Risk; the rest stay as cards for approval."""
     notes: list[str] = []
     done = 0
@@ -402,6 +432,7 @@ def _auto_execute(conn, market, user_id: str, result: AgentResult) -> list[str]:
                 card.side,
                 quantity=shares(card.quantity),
                 max_cost=AUTO_MAX_ORDER,
+                trades_per_hour=trades_per_hour,
             )
         except OrderRejected as exc:
             card.status = "failed"
@@ -432,6 +463,7 @@ def _auto_execute(conn, market, user_id: str, result: AgentResult) -> list[str]:
 
 
 def _dollars(text: str) -> Decimal | None:
+    """The first dollar amount in a message, if any."""
     m = re.search(r"\$\s?(\d[\d,]*(?:\.\d+)?)", text)
     return Decimal(m.group(1).replace(",", "")) if m else None
 
@@ -443,11 +475,13 @@ def _plain_number(text: str) -> str | None:
 
 
 def fmt_pct(value) -> str:
+    """A percentage as typed, without trailing zeros (5% rather than 5.00%)."""
     text = f"{dec(value):f}".rstrip("0").rstrip(".")
     return f"{text}%"
 
 
 def _money(value: float, signed: bool = False) -> str:
+    """Money for the scripted replies, optionally with a + or - sign."""
     text = fmt_money(abs(value))
     if signed:
         return ("+" if value >= 0 else "-") + text
@@ -455,6 +489,7 @@ def _money(value: float, signed: bool = False) -> str:
 
 
 def _pct(value: float, signed: bool = False) -> str:
+    """A percentage for the scripted replies, with two decimals."""
     return f"{value:+.2f}%" if signed else f"{value:.2f}%"
 
 
@@ -478,14 +513,18 @@ SIMULATED_NOTE = "Prices in Copperline are simulated, not real market data."
 
 
 class ScriptedCopper:
+    """The free rule-based Copper: the evaluation's stub and the AI's fallback."""
+
     model = "scripted"
     provider = "stub"
 
     def __init__(self, conn: sqlite3.Connection, market: Market):
+        """Bind the visitor's database connection and the market."""
         self.conn = conn
         self.market = market
 
     def handle_message(self, user_id: str, message: str, history=None) -> AgentResult:
+        """Answer one message from simple rules, with the same data the AI gets."""
         started = time.perf_counter()
         self.user_id = user_id
         turns = as_turns(history)
@@ -500,6 +539,7 @@ class ScriptedCopper:
     # --- routing -----------------------------------------------------------------------------
 
     def _respond(self, text: str, history: list[Turn]) -> tuple[str, list[Proposal]]:
+        """Route a message to the right answer; the order of the checks matters."""
         lower = text.lower()
         if not lower:
             return "What would you like to do? Ask about your portfolio or say Buy 1 AAPL.", []
@@ -589,6 +629,7 @@ class ScriptedCopper:
     # --- trades --------------------------------------------------------------------------------
 
     def _trades(self, text: str) -> tuple[str, list[Proposal]]:
+        """Buy and sell requests, one card per clause ("buy 2 AAPL and sell 1 JPM")."""
         clauses = re.split(
             r"[,;]|\b(?:and|then)\b(?=\s+(?:buy|sell|get|purchase)\b)", text, flags=re.IGNORECASE
         )
@@ -608,6 +649,7 @@ class ScriptedCopper:
         return " ".join(lines), cards
 
     def _trade_clause(self, clause: str) -> tuple[str | None, Proposal | None]:
+        """One buy or sell clause as a card: ticker, side and size from the words."""
         lower = clause.lower()
         side_match = re.search(r"\b(buy|buying|sell|selling|purchase|get me)\b", lower)
         if not side_match:
@@ -661,6 +703,7 @@ class ScriptedCopper:
         return self._describe_card(card), card
 
     def _describe_card(self, card: Proposal) -> str:
+        """A sentence describing a card, with Risk's verdict when it would reject it."""
         if card.order_type != "market":
             line = (
                 f"Order card ({TYPE_NAMES[card.order_type]}): "
@@ -684,6 +727,7 @@ class ScriptedCopper:
         return line
 
     def _refused(self, exc: CardRefused) -> str:
+        """The reply when a proposal can't become a card."""
         return f"I can't set that up: {exc.reason}"
 
     def _confirm(self, history: list[Turn]) -> tuple[str, list[Proposal]]:
@@ -719,6 +763,7 @@ class ScriptedCopper:
     # --- limit, stop and trailing-stop orders, alerts, cancels ------------------------------
 
     def _conditional(self, text: str, lower: str) -> tuple[str, list[Proposal]]:
+        """Limit and stop requests ("buy 2 AMZN if it drops to $180")."""
         tickers = find_tickers(text)
         price = _dollars(text)
         if not tickers or price is None:
@@ -768,6 +813,7 @@ class ScriptedCopper:
         return self._describe_card(card) + " Nothing happens until you approve it.", [card]
 
     def _trailing(self, text: str) -> tuple[str, list[Proposal]]:
+        """Trailing stops aren't available: offer a plain stop priced by the server."""
         tickers = find_tickers(text)
         percent = re.search(r"(\d+(?:\.\d+)?)\s*%", text)
         line = "Trailing stops aren't available in Copperline."
@@ -799,6 +845,7 @@ class ScriptedCopper:
         )
 
     def _alert(self, text: str, lower: str) -> tuple[str, list[Proposal]]:
+        """An alert card from "alert me if TSLA goes above $260"."""
         tickers = find_tickers(text)
         price = _dollars(text)
         if not tickers or price is None:
@@ -818,6 +865,7 @@ class ScriptedCopper:
         )
 
     def _open_orders(self) -> str:
+        """The visitor's open orders, described in words."""
         mine = self.context.get("open_orders", [])
         if not mine:
             return "You don't have any open orders."
@@ -825,6 +873,7 @@ class ScriptedCopper:
         return f"You have {len(mine)} open order{'s' if len(mine) > 1 else ''}: {listed}."
 
     def _cancel(self, text: str) -> tuple[str, list[Proposal]]:
+        """A cancel card for one open order, by ticker or order number."""
         tickers = find_tickers(text)
         number = re.search(r"#\s?(\d+)", text)
         if not tickers and not number:
@@ -893,6 +942,7 @@ class ScriptedCopper:
     # --- market events -------------------------------------------------------------------------
 
     def _events(self, text: str, lower: str) -> str:
+        """Today's simulated events for a ticker, or for the visitor's holdings."""
         events = self.context.get("market_events", [])
         tickers = find_tickers(text)
         if has(lower, r"\b(my holdings|my positions|my portfolio|my stocks)\b") or not tickers:
@@ -913,6 +963,7 @@ class ScriptedCopper:
     # --- watchlist -----------------------------------------------------------------------------
 
     def _watchlist(self, text: str, lower: str) -> tuple[str, list[Proposal]]:
+        """Watchlist cards (add or remove), or the watchlist itself."""
         current = self.context["watchlist"]
         removing = has(lower, r"\b(remove|delete|drop|take off|unwatch)\b")
         adding = has(lower, r"\b(add|put|watch|include)\b") and not removing
@@ -943,6 +994,7 @@ class ScriptedCopper:
     # --- answers from the data -----------------------------------------------------------------
 
     def _simulated(self, text: str) -> tuple[str, list[Proposal]]:
+        """ "Is it real?": prices, news and headlines are simulated."""
         if has(text.lower(), r"\b(headlines?|news|events?)\b"):
             return (
                 "That headline is simulated: Copperline's market events and headlines are "
@@ -956,6 +1008,7 @@ class ScriptedCopper:
         return f"{SIMULATED_NOTE} Money in Copperline is virtual too.", []
 
     def _holding_line(self, ticker: str) -> str:
+        """One sentence about a ticker: its price and the visitor's position."""
         price = self.context["prices"][ticker]
         pos = self.positions.get(ticker)
         if not pos:
@@ -968,6 +1021,7 @@ class ScriptedCopper:
         )
 
     def _advice(self, text: str, lower: str) -> tuple[str, list[Proposal]]:
+        """ "Should I...?": no advice, the relevant figures, and an offer of a card."""
         tickers = find_tickers(text)
         if not tickers:
             return (
@@ -1032,6 +1086,7 @@ class ScriptedCopper:
         )
 
     def _figures(self, text: str, lower: str) -> tuple[str, list[Proposal]]:
+        """Questions answered from the portfolio's figures."""
         p = self.context["portfolio"]
         tickers = find_tickers(text)
         positions = p["positions"]

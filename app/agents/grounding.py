@@ -22,6 +22,8 @@ _PERCENT = re.compile(
 
 @dataclass(frozen=True)
 class Figure:
+    """A $ or % figure found in a reply, with how it was written."""
+
     kind: str  # "$" or "%"
     value: float
     decimals: int
@@ -31,6 +33,7 @@ class Figure:
 
 
 def figures(text: str) -> list[Figure]:
+    """Every $ and % figure in a text."""
     found = []
     for kind, pattern in (("$", _DOLLAR), ("%", _PERCENT)):
         for m in pattern.finditer(text):
@@ -60,6 +63,7 @@ def numbers_typed(message: str) -> list[float]:
 
 
 def supported(figure: Figure, known: list[float]) -> bool:
+    """True if a figure matches one of the given numbers, allowing rounding."""
     tolerance = 0.5 * 10**-figure.decimals + 1e-9
     return any(abs(figure.value - n) <= tolerance for n in known)
 

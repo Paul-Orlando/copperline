@@ -5,10 +5,12 @@ import { emit } from "./state.js";
 
 const KEY = "copperline-theme";
 
+/** "dark" (night mode) or "light" (day mode). */
 export function current() {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
+/** Every toggle's label and screen-reader hint, and the browser's theme colour. */
 function render() {
   const dark = current() === "dark";
   for (const button of document.querySelectorAll(".theme-toggle")) {
@@ -27,6 +29,7 @@ function render() {
   if (meta) meta.content = dark ? "#111315" : "#f6f3ef";
 }
 
+/** Switch theme, remember it in this browser, and tell listeners (the charts). */
 export function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   try {
@@ -38,6 +41,7 @@ export function setTheme(theme) {
   emit("theme", theme);
 }
 
+/** Draw the toggles and wire them. */
 export function init() {
   render();
   for (const button of document.querySelectorAll(".theme-toggle")) {

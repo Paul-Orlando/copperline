@@ -1,25 +1,24 @@
 // Ticker header and live chart (Lightweight Charts, loaded from a pinned CDN build).
 
 import { getJSON } from "./api.js";
+import { cssVar } from "./dom.js";
 import { money, renderChange, signedMoney, signedPct } from "./format.js";
 import { on, state } from "./state.js";
 
-let chart = null;
-let series = null;
-let markers = null;
+let chart = null; // the Lightweight Charts instance, made on first use
+let series = null; // the area series of 1-minute prices
+let markers = null; // arrows where simulated headlines moved the price
 let tag = null; // the current-price tag, drawn in the plot so it never covers axis labels
 const ROOM_PX = 104; // empty space right of the last bar, so marker text and the tag fit
-let lastTime = 0;
-let loadedTicker = null;
+let lastTime = 0; // the last minute drawn (live updates never go back in time)
+let loadedTicker = null; // whose history is on the chart
 
-function cssVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
+/** A unix time as the visitor's local hours and minutes. */
 function localTime(seconds) {
   return new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+/** Create the price chart on first use (or say it couldn't load). */
 function ensureChart() {
   if (chart) return true;
   const container = document.getElementById("chart");
@@ -133,6 +132,7 @@ function renderMarkers() {
   return mine.length;
 }
 
+/** Draw the markers and give the chart a text label for screen readers. */
 function describeChart() {
   const count = renderMarkers();
   const marked = count ? `, with ${count} simulated headline${count > 1 ? "s" : ""} marked` : "";
@@ -141,6 +141,7 @@ function describeChart() {
     .setAttribute("aria-label", `${loadedTicker} simulated price chart for the last 24 hours${marked}`);
 }
 
+/** The ticker's name, sector, price and day change above the chart. */
 function renderHeader() {
   const quote = state.quotes.get(state.selected);
   document.getElementById("ticker-symbol").textContent = state.selected || "—";
@@ -154,6 +155,7 @@ function renderHeader() {
   ]);
 }
 
+/** Load a ticker's day of 1-minute history into the chart. */
 async function loadHistory(ticker) {
   if (!ensureChart()) return;
   const res = await getJSON(`/api/history?tickers=${encodeURIComponent(ticker)}`);
@@ -167,6 +169,7 @@ async function loadHistory(ticker) {
   window.requestAnimationFrame(placeTag);
 }
 
+/** Add or update the current minute from the latest price. */
 function tick() {
   if (!series || loadedTicker !== state.selected || state.serverTime === null) return;
   const quote = state.quotes.get(state.selected);
@@ -177,6 +180,7 @@ function tick() {
   window.requestAnimationFrame(placeTag);
 }
 
+/** Follow the selected ticker, live prices, new headlines and the theme. */
 export function init() {
   on("selected", (ticker) => {
     renderHeader();

@@ -11,4 +11,6 @@ COPY static/ static/
 RUN mkdir -p data
 ENV PATH="/app/.venv/bin:$PATH" PORT=8000
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips '*'"]
+# --no-proxy-headers: uvicorn never rewrites the client address from forwarding headers. The app
+# reads X-Forwarded-For itself, and only from proxies listed in TRUSTED_PROXIES (app/sessions.py).
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --no-proxy-headers"]

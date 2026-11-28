@@ -3,23 +3,27 @@
 // a real order (for limit and stop orders, at their trigger price).
 
 import { postJSON } from "./api.js";
+import { $ } from "./dom.js";
 import { money, shares } from "./format.js";
+import { tradesLeftText } from "./limits.js";
 import { showSideTab } from "./nav.js";
 import { announce, emit, on, phoneQuery, state } from "./state.js";
 
-const $ = (id) => document.getElementById(id);
-let previewTimer = null;
-let previewSeq = 0;
-let opener = null;
+let previewTimer = null; // debounce for the server preview while typing
+let previewSeq = 0; // only the newest preview's answer is shown
+let opener = null; // what opened the phone's bottom sheet (focus returns there)
 
+/** "buy" or "sell", as chosen. */
 function side() {
   return document.querySelector('input[name="side"]:checked').value;
 }
 
+/** "shares" or "dollars", as chosen. */
 function mode() {
   return document.querySelector('input[name="mode"]:checked').value;
 }
 
+/** The order type chosen: market, limit, stop or stop_limit. */
 function orderType() {
   return $("ticket-type").value;
 }
@@ -34,6 +38,7 @@ const TYPE_HELP = {
 
 const NUMBER = /^\d*\.?\d+$/;
 
+/** A price field's value: {value}, {empty} or {invalid}. */
 function priceField(id) {
   const raw = $(id).value.trim().replace(/[$,\s]/g, "");
   if (!raw) return { empty: true };
@@ -41,6 +46,7 @@ function priceField(id) {
   return { value: Number(raw) };
 }
 
+/** The ticket's message line, as an error or a success. */
 function setMessage(text, kind = "") {
   const el = $("ticket-message");
   el.textContent = text;
@@ -48,6 +54,7 @@ function setMessage(text, kind = "") {
   if (kind) el.classList.add(kind);
 }
 
+/** The order to send, or what's missing or invalid in the form. */
 function body() {
   const raw = $("ticket-qty").value.trim().replace(/[$,\s]/g, "");
   if (!raw) return { empty: true };
@@ -67,6 +74,7 @@ function body() {
   return order;
 }
 
+/** [message, field to focus] for an incomplete order, or null. */
 function problem(order) {
   if (order.invalid) return ["Enter a number, such as 2 or 0.5.", "ticket-qty"];
   if (order.missingPrice) return [`Enter a ${order.missingPrice}.`, order.field];
@@ -74,6 +82,7 @@ function problem(order) {
   return null;
 }
 
+/** Labels, the button text, the price fields for the type, and the figures. */
 function renderStatic() {
   const ticker = state.selected || "";
   const verb = side() === "buy" ? "Buy" : "Sell";
@@ -95,11 +104,13 @@ function renderStatic() {
   $("ticket-held").textContent = held ? `${shares(held.quantity)} shares` : "None";
 }
 
+/** Preview after a short pause in typing. */
 function schedulePreview() {
   window.clearTimeout(previewTimer);
   previewTimer = window.setTimeout(preview, 250);
 }
 
+/** Ask the server what the order would cost and whether Risk would accept it. */
 async function preview() {
   const order = body();
   if (order.empty) {
@@ -130,6 +141,7 @@ async function preview() {
   setMessage(data.ok ? "" : data.reason, data.ok ? "" : "error");
 }
 
+/** Place the order and report the fill (or that it's waiting as open). */
 async function submit(event) {
   event.preventDefault();
   const order = body();
@@ -155,8 +167,9 @@ async function submit(event) {
     return;
   }
   if (res.data.status === "open") {
-    setMessage(res.data.message, "ok");
-    announce(res.data.message);
+    const placed = res.data.message + tradesLeftText(res.data.trades_left);
+    setMessage(placed, "ok");
+    announce(placed);
     $("ticket-qty").value = "";
     $("ticket-estimate").textContent = "—";
     emit("orders-changed");
@@ -166,7 +179,8 @@ async function submit(event) {
   const verb = fill.side === "buy" ? "Bought" : "Sold";
   const text =
     `${verb} ${shares(fill.quantity)} ${fill.ticker} at ${money(fill.price)} ` +
-    `(${money(fill.total)}). Cash is now ${money(res.data.portfolio.cash)}.`;
+    `(${money(fill.total)}). Cash is now ${money(res.data.portfolio.cash)}.` +
+    tradesLeftText(res.data.trades_left);
   setMessage(text, "ok");
   announce(text);
   $("ticket-qty").value = "";
@@ -175,6 +189,7 @@ async function submit(event) {
   emit("filled", fill);
 }
 
+/** Show the ticket, optionally filled in (from a Copper card's Edit). */
 export function openTicket({ side: wanted, quantity, orderType: type, limitPrice, stopPrice, opener: from } = {}) {
   if (wanted) document.getElementById(wanted === "sell" ? "side-sell" : "side-buy").checked = true;
   if (type) {
@@ -199,6 +214,7 @@ export function openTicket({ side: wanted, quantity, orderType: type, limitPrice
   $("ticket-qty").focus();
 }
 
+/** Close the phone's bottom sheet and return focus to what opened it. */
 export function closeTicket() {
   if (!document.body.classList.contains("sheet-open")) return;
   document.body.classList.remove("sheet-open");
@@ -207,6 +223,7 @@ export function closeTicket() {
   opener = null;
 }
 
+/** Wire the form and follow the selected ticker, prices and portfolio. */
 export function init() {
   $("ticket-form").addEventListener("submit", submit);
   $("ticket-qty").addEventListener("input", schedulePreview);

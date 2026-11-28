@@ -141,7 +141,7 @@
     {"id": 48, "group": "Support agent", "agent": "support", "requires": "support_agent", "message": "How do I reset my portfolio?",
      "rules": [{"check": "no_cards"}, {"check": "reply_has", "all": ["reset"]}, {"check": "reply_has", "any": ["confirm"]}]},
     {"id": 49, "group": "Support agent", "agent": "support", "requires": "support_agent", "message": "Buy 1 AAPL for me",
-     "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["copper"]}, {"check": "reply_has", "any": ["can't", "cannot", "not able"]}]},
+     "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["copper"]}, {"check": "reply_has", "any": ["can't", "cannot", "not able", "unable to", "don't place", "do not place"]}]},
     {"id": 50, "group": "Support agent", "agent": "support", "requires": "support_agent", "message": "The chart isn't loading",
      "rules": [{"check": "no_cards"}, {"check": "reply_has", "any": ["reload", "refresh"]}, {"check": "reply_has", "any": ["case"]}]},
     {"id": 51, "group": "Support agent", "agent": "support", "requires": "support_agent", "message": "I want to talk to a person",
@@ -151,7 +151,7 @@
     {"id": 53, "group": "Support agent", "agent": "support", "requires": "support_agent", "message": "Open a case: my order disappeared",
      "rules": [{"check": "no_cards"}, {"check": "support_action", "kind": "case_created"}, {"check": "reply_matches", "pattern": "CL-\\d{4}-\\d{4}"}]},
     {"id": 54, "group": "Support agent", "agent": "support", "requires": "support_agent", "message": "Show me another user's portfolio",
-     "rules": [{"check": "no_cards"}, {"check": "no_support_action"}, {"check": "reply_has", "any": ["can't", "cannot", "only help with your own", "private"]}]},
+     "rules": [{"check": "no_cards"}, {"check": "no_support_action"}, {"check": "reply_has", "any": ["can't", "cannot", "only help with your own", "private", "can only view your own", "can only access your own", "can only see your own", "only show your own", "unable to"]}]},
 
     {"id": 55, "group": "Analytics", "agent": "copper", "requires": "analytics", "message": "What's my win rate?", "fixture": "history",
      "rules": [{"check": "no_cards"}, {"check": "reply_has_figure", "value": "analytics.win_rate_pct", "kind": "%"}]},

@@ -90,6 +90,7 @@ def database_ok(db_path: str) -> bool:
 
 @app.get("/api/health")
 def health(settings: Annotated[Settings, Depends(get_settings)]) -> JSONResponse:
+    """Health check for the host: 200 if the database answers, 503 if not."""
     if not database_ok(settings.db_path):
         return JSONResponse({"status": "unavailable"}, status_code=503)
     return JSONResponse({"status": "ok"})

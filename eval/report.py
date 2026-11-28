@@ -32,6 +32,7 @@ CSV_FIELDS = [
 
 
 def totals(records: list[dict]) -> dict:
+    """Runs passed, graded, errors and unsupported figures for some records."""
     passed = sum(r["status"] == "passed" for r in records)
     failed = sum(r["status"] == "failed" for r in records)
     return {
@@ -46,10 +47,12 @@ def totals(records: list[dict]) -> dict:
 
 
 def _grounding_retried(record: dict) -> bool:
+    """True if the app asked the model again after a grounding mismatch."""
     return any(c.get("name") == "grounding" and c.get("retried") for c in record.get("checks", []))
 
 
 def p95(values: list[float]) -> float:
+    """The 95th percentile of some values."""
     if not values:
         return 0.0
     ordered = sorted(values)
@@ -57,14 +60,17 @@ def p95(values: list[float]) -> float:
 
 
 def _pct(part: int, whole: int) -> str:
+    """A pass rate as text."""
     return f"{100 * part / whole:.1f}%" if whole else "n/a"
 
 
 def _one_line(text: str) -> str:
+    """Text squeezed onto one line for a table cell."""
     return " ".join((text or "").split())
 
 
 def write(out_dir: Path, records, meta, not_built, questions) -> list[Path]:
+    """Write summary.md, runs.csv, results.jsonl and meta.json; returns their paths."""
     out_dir.mkdir(parents=True, exist_ok=True)
     jsonl = out_dir / "results.jsonl"
     jsonl.write_text(
@@ -93,6 +99,7 @@ def write(out_dir: Path, records, meta, not_built, questions) -> list[Path]:
 
 
 def summarise(records, meta, not_built, questions) -> str:
+    """The summary as Markdown."""
     t = totals(records)
     by_q: dict[int, list[dict]] = defaultdict(list)
     for r in records:

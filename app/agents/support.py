@@ -30,6 +30,7 @@ from app.agents.context import AUTO_MAX_ORDER, AUTO_MAX_PER_MESSAGE
 from app.agents.copper_prompt import GROUNDING_FEEDBACK
 from app.agents.text import clean, has, tidy_hyphens
 from app.ai.client import AIClient, AIError, MalformedReply
+from app.limits import SAVER_SUPPORT
 from app.market import Market
 from app.portfolio import STARTING_CASH
 from app.settings import Settings, get_settings
@@ -93,6 +94,7 @@ def route_topic(text: str) -> str | None:
 def support_context(
     conn: sqlite3.Connection, market: Market, user_id: str, settings: Settings | None = None
 ) -> dict:
+    """Everything Copperline Support is given: read-only data about this visitor only."""
     from app import orders, support
 
     settings = settings or get_settings()
@@ -229,11 +231,13 @@ REPLY_SCHEMA = {
 
 
 def system_message(context: dict) -> dict:
+    """The one system message: the rules, then the data as JSON."""
     data = json.dumps(context, separators=(",", ":"), ensure_ascii=False)
     return {"role": "system", "content": RULES + data}
 
 
 def validate_reply(data: dict) -> dict:
+    """Check the model's JSON has the reply schema's shape; MalformedReply if not."""
     reply = data.get("reply")
     actions = data.get("actions")
     if not isinstance(reply, str) or not reply.strip():
@@ -262,6 +266,7 @@ def handle_message(
     client: AIClient | None = None,
     fallback: bool = True,
     settings: Settings | None = None,
+    saver: bool = False,
 ) -> AgentResult:
     """Answer one message. With engine "ai", a failed AI call falls back to the scripted
     assistant unless `fallback` is False (the evaluation), when AIError is raised."""
@@ -271,6 +276,8 @@ def handle_message(
     if engine != "ai":
         raise ValueError(f"Unknown engine: {engine}")
     try:
+        if saver:  # demo-saver mode: today's AI budget is used up
+            raise AIError("budget")
         if client is None:
             raise AIError("no_key")
         return AISupport(conn, market, client, settings).handle_message(user_id, message, history)
@@ -278,7 +285,8 @@ def handle_message(
         if not fallback:
             raise
         result = ScriptedSupport(conn, market, settings).handle_message(user_id, message, history)
-        result.reply = f"{UNAVAILABLE} {result.reply}"
+        lead = SAVER_SUPPORT if exc.kind == "budget" else UNAVAILABLE
+        result.reply = f"{lead} {result.reply}"
         result.calls = [*exc.calls, *result.calls]
         result.fallback = exc.kind
         result.checks.append(
@@ -373,6 +381,7 @@ def check_reply(result: AgentResult, message: str, routed: list[str]) -> None:
 
 
 def _do_create_case(conn, settings, user_id, topic, description, via) -> tuple[SupportAction, str]:
+    """Open a case for the visitor; returns the action and the note with its reference."""
     from app import support
 
     case = support.create_case(
@@ -391,6 +400,7 @@ def _do_create_case(conn, settings, user_id, topic, description, via) -> tuple[S
 
 
 def _do_callback(conn, user_id, name, when, topic, via) -> tuple[SupportAction, str]:
+    """Request a callback for the visitor; returns the action and its note."""
     from app import support
 
     cb = support.request_callback(conn, user_id, name, when, topic, via=via)
@@ -413,13 +423,17 @@ def _do_callback(conn, user_id, name, when, topic, via) -> tuple[SupportAction, 
 
 
 class AISupport:
+    """Copperline Support with the AI: one call (plus a grounding retry), then checks."""
+
     def __init__(self, conn, market, client: AIClient, settings: Settings):
+        """Bind the database, market, AI client and settings."""
         self.conn = conn
         self.market = market
         self.client = client
         self.settings = settings
 
     def handle_message(self, user_id: str, message: str, history=None) -> AgentResult:
+        """Answer one message: the AI call, grounding, the actions, then the server checks."""
         from app import support
 
         message = clean(message)
@@ -522,15 +536,19 @@ class AISupport:
 
 
 class ScriptedSupport:
+    """The free rule-based Copperline Support: the evaluation's stub and the fallback."""
+
     model = "scripted"
     provider = "stub"
 
     def __init__(self, conn=None, market=None, settings: Settings | None = None):
+        """Bind the database and market (optional: some tests answer without them)."""
         self.conn = conn
         self.market = market
         self.settings = settings or get_settings()
 
     def handle_message(self, user_id: str, message: str, history=None) -> AgentResult:
+        """Answer one message from simple rules, then run the same server checks."""
         started = time.perf_counter()
         as_turns(history)
         self.user_id = user_id
@@ -548,9 +566,11 @@ class ScriptedSupport:
         return result
 
     def _article(self, article_id: str) -> str:
+        """The first paragraph of a help article."""
         return content.ARTICLES_BY_ID[article_id]["body"][0]
 
     def _respond(self, text: str, lower: str) -> tuple[str, list[SupportAction], list[str]]:
+        """Route a message to an answer: (reply, actions, topics for the routing check)."""
         phone, hours = content.SUPPORT_PHONE, content.SUPPORT_HOURS
         if has(
             lower,

@@ -1,26 +1,31 @@
 """Trading engine: market buy and sell at the current simulated price.
 
 Orders are by shares or dollar amount; fractional shares are allowed to 4 decimal places.
-Risk runs before every fill, inside one database transaction.
+Risk runs before every fill, inside one database transaction. Every order placed (filled,
+rejected or left open by app/orders.py) counts against the hourly trade limit.
 """
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from app import metrics, risk
-from app.db import now_iso, transaction
+from app.db import ago, now_iso, transaction
 from app.market import Market
 from app.money import cents, dec, fmt_money, shares
 from app.portfolio import load_holdings
 from app.tickers import normalize
 
+# The default hourly trade limit; the TRADES_PER_HOUR setting (same default) is passed in by
+# the API, so this only applies where no setting is given (scripts and the evaluation).
 TRADES_PER_HOUR = 40
 
 
 class OrderRejected(Exception):
+    """An order that can't be placed, with a plain reason and HTTP status."""
+
     def __init__(self, reason: str, status_code: int = 400):
+        """Keep the plain reason and the HTTP status (429 at the trade limit)."""
         super().__init__(reason)
         self.reason = reason
         self.status_code = status_code
@@ -28,6 +33,8 @@ class OrderRejected(Exception):
 
 @dataclass(frozen=True)
 class Fill:
+    """A filled market order."""
+
     order_id: int
     ticker: str
     side: str
@@ -37,6 +44,7 @@ class Fill:
     realized_pnl: Decimal | None
 
     def as_dict(self) -> dict:
+        """The fill as JSON."""
         return {
             "id": self.order_id,
             "ticker": self.ticker,
@@ -50,24 +58,30 @@ class Fill:
         }
 
 
-def _hour_ago() -> str:
-    return (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+def _trades_this_hour(conn: sqlite3.Connection, user_id: str) -> int:
+    """How many orders this visitor placed in the last hour (from the trade log)."""
+    return conn.execute(
+        "SELECT COUNT(*) FROM trade_log WHERE user_id = ? AND created_at >= ?",
+        (user_id, ago(hours=1)),
+    ).fetchone()[0]
 
 
-def count_trade(conn: sqlite3.Connection, user_id: str) -> None:
-    """Count one order against the limit of 40 an hour, or reject it if the limit is reached.
+def trades_left(conn: sqlite3.Connection, user_id: str, limit: int | None = None) -> int:
+    """Orders this visitor can still place this hour."""
+    return max(0, (limit or TRADES_PER_HOUR) - _trades_this_hour(conn, user_id))
+
+
+def count_trade(conn: sqlite3.Connection, user_id: str, limit: int | None = None) -> None:
+    """Count one order against the hourly trade limit (TRADES_PER_HOUR setting, default 40),
+    or reject it if the limit is reached.
 
     Call inside the order's transaction. The count comes from trade_log, which Reset leaves
     alone, so resetting a portfolio doesn't reset the limit.
     """
-    count = conn.execute(
-        "SELECT COUNT(*) FROM trade_log WHERE user_id = ? AND created_at >= ?",
-        (user_id, _hour_ago()),
-    ).fetchone()[0]
-    if count >= TRADES_PER_HOUR:
+    limit = limit or TRADES_PER_HOUR
+    if _trades_this_hour(conn, user_id) >= limit:
         raise OrderRejected(
-            f"You've reached the limit of {TRADES_PER_HOUR} trades an hour. "
-            "Please try again later.",
+            f"You've reached the limit of {limit} trades an hour. Please try again later.",
             status_code=429,
         )
     conn.execute("INSERT INTO trade_log (user_id, created_at) VALUES (?, ?)", (user_id, now_iso()))
@@ -82,12 +96,14 @@ def place_market_order(
     quantity: Decimal | None = None,
     amount: Decimal | None = None,
     max_cost: Decimal | None = None,
+    trades_per_hour: int | None = None,
 ) -> Fill:
-    """`max_cost` caps the order's value at the fill price (auto-execute's per-order cap)."""
+    """`max_cost` caps the order's value at the fill price (auto-execute's per-order cap).
+    `trades_per_hour` is the TRADES_PER_HOUR setting (default 40)."""
     ticker, side = normalize(ticker), side.strip().lower()
 
     with transaction(conn):
-        count_trade(conn, user_id)
+        count_trade(conn, user_id, trades_per_hour)
         reason = risk.check_request(side, ticker, quantity, amount)
         price = qty = None
         if reason is None:
@@ -110,6 +126,7 @@ def place_market_order(
 
 
 def _fill(conn, user_id, ticker, side, qty, amount, price, holdings) -> Fill:
+    """Move the cash and shares for a market fill and record the order."""
     cost, realized = apply_fill(conn, user_id, ticker, side, qty, price, holdings)
     order_id = _record(
         conn, user_id, ticker, side, qty, amount, price, cost, realized, "filled", None
@@ -158,7 +175,10 @@ def apply_fill(conn, user_id, ticker, side, qty, price, holdings) -> tuple[Decim
 
 
 def _record(conn, user_id, ticker, side, qty, amount, price, cost, realized, status, reason):
+    """Store an order row (filled or rejected) and return its id."""
+
     def f(x):
+        """A number as a float for SQLite (None stays None)."""
         return None if x is None else float(x)
 
     cur = conn.execute(
@@ -194,10 +214,12 @@ def mark_source(conn: sqlite3.Connection, user_id: str, order_id: int, source: s
 
 
 def portfolio_metrics(conn: sqlite3.Connection, market: Market, user_id: str):
+    """This visitor's portfolio figures at current prices."""
     return metrics.compute(load_holdings(conn, user_id), market.prices(), market.opens())
 
 
 def recent_fills(conn: sqlite3.Connection, user_id: str, limit: int = 100) -> list[dict]:
+    """This visitor's fills, newest first."""
     rows = conn.execute(
         "SELECT id, ticker, side, quantity, price, cost, realized_pnl, created_at, order_type, "
         "updated_at FROM orders "

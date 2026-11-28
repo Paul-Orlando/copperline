@@ -9,12 +9,14 @@ const list = () => document.getElementById("watchlist");
 const message = () => document.getElementById("watch-message");
 const sparks = new Map(); // ticker -> [{time, value}]
 
+/** The add form's message line. */
 function setMessage(text, isError = false) {
   const el = message();
   el.textContent = text;
   el.classList.toggle("error", isError);
 }
 
+/** Every tradeable ticker as a suggestion for the add field. */
 export function fillTickerOptions() {
   const options = document.getElementById("ticker-options");
   options.replaceChildren();
@@ -28,6 +30,7 @@ export function fillTickerOptions() {
   }
 }
 
+/** A ticker or company name typed by the visitor, as a ticker. */
 function resolveTicker(raw) {
   const text = raw.trim();
   if (!text) return "";
@@ -39,6 +42,7 @@ function resolveTicker(raw) {
   return matches.length === 1 ? matches[0][0] : upper;
 }
 
+/** A small sparkline of the day's prices for a row. */
 function sparkline(ticker) {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "0 0 64 24");
@@ -51,6 +55,7 @@ function sparkline(ticker) {
   return svg;
 }
 
+/** Draw a sparkline's line (scaled to fit; coloured by direction). */
 function drawSpark(line, ticker) {
   const points = sparks.get(ticker);
   if (!points || points.length < 2) return;
@@ -68,6 +73,7 @@ function drawSpark(line, ticker) {
   line.setAttribute("class", `spark ${dir}`);
 }
 
+/** One watchlist row: select, Trade (phone) and remove. */
 function row(ticker) {
   const li = document.createElement("li");
   li.className = "watch-row";
@@ -114,6 +120,7 @@ function row(ticker) {
   return li;
 }
 
+/** Refresh a row's price and change, flashing it when the price moves. */
 function updateRow(li, flash = true) {
   const quote = state.quotes.get(li.dataset.ticker);
   if (!quote) return;
@@ -130,6 +137,7 @@ function updateRow(li, flash = true) {
   }
 }
 
+/** Draw the whole watchlist (or its empty state). */
 export function render() {
   const el = list();
   el.replaceChildren(...state.watchlist.map(row));
@@ -137,6 +145,7 @@ export function render() {
   fillTickerOptions();
 }
 
+/** Fetch thinned day histories for the sparklines. */
 export async function loadSparks() {
   if (!state.watchlist.length) return;
   const res = await getJSON(`/api/history?tickers=${state.watchlist.join(",")}&points=48`);
@@ -148,6 +157,7 @@ export async function loadSparks() {
   }
 }
 
+/** Fetch the watchlist and draw it. */
 export async function load() {
   const res = await getJSON("/api/watchlist");
   if (!res.ok) return;
@@ -155,12 +165,14 @@ export async function load() {
   await loadSparks();
 }
 
+/** Keep the watchlist in shared state and redraw it. */
 function setWatchlist(quotes) {
   state.watchlist = quotes.map((q) => q.ticker);
   for (const q of quotes) state.quotes.set(q.ticker, q);
   render();
 }
 
+/** Add a ticker from the form. */
 async function addTicker(raw) {
   const ticker = resolveTicker(raw);
   if (!ticker) {
@@ -180,6 +192,7 @@ async function addTicker(raw) {
   await loadSparks();
 }
 
+/** Remove a ticker, then move focus somewhere sensible. */
 async function removeTicker(ticker) {
   const res = await deleteJSON(`/api/watchlist/${encodeURIComponent(ticker)}`);
   if (!res.ok) {
@@ -193,6 +206,7 @@ async function removeTicker(ticker) {
   document.getElementById("watch-search").focus();
 }
 
+/** Wire the add form and follow prices, selection and watchlist changes. */
 export function init() {
   document.getElementById("watch-add").addEventListener("submit", (event) => {
     event.preventDefault();

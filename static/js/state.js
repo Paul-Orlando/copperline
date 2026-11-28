@@ -12,11 +12,13 @@ export const state = {
 
 const listeners = new Map();
 
+/** Listen for an event on the screen's tiny event bus. */
 export function on(event, fn) {
   if (!listeners.has(event)) listeners.set(event, []);
   listeners.get(event).push(fn);
 }
 
+/** Tell every listener of an event. */
 export function emit(event, detail) {
   for (const fn of listeners.get(event) || []) fn(detail);
 }

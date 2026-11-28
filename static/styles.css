@@ -590,6 +590,12 @@ body[data-page="help"] .page-help { display: block; }
 .copper-form { display: flex; gap: 8px; }
 .copper-form input { flex: 1; min-width: 0; }
 .copper-note { font-size: 11px; }
+/* A plain note near an hourly limit, or in demo-saver mode (app/limits.py). */
+.limit-note {
+  font-size: 13px; padding: 4px 8px; border-radius: 6px;
+  border: 1px solid var(--copper); color: var(--copper-strong); background: var(--bg);
+}
+.limit-note[hidden] { display: none; }
 
 .details-dialog { max-width: min(560px, calc(100vw - 32px)); }
 .details-body { max-height: 65vh; overflow-y: auto; margin-bottom: 12px; font-size: 14px; }

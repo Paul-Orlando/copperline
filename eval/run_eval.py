@@ -34,6 +34,7 @@ BALANCE_REMINDER = (
 
 
 def load_questions(path: Path = QUESTIONS_PATH) -> list[dict]:
+    """The 63 questions, each checked against the grader and the feature list."""
     questions = json.loads(path.read_text(encoding="utf-8"))["questions"]
     for q in questions:
         grader.validate(q)
@@ -42,10 +43,12 @@ def load_questions(path: Path = QUESTIONS_PATH) -> list[dict]:
 
 
 def group_key(name: str) -> str:
+    """A group name for matching ("Trade intent" and "trade intent" match)."""
     return re.sub(r"[^a-z]", "", name.lower())
 
 
 def parse_only(spec: str | None) -> set[int] | None:
+    """Question ids from "1,5,17-24"."""
     if not spec:
         return None
     ids: set[int] = set()
@@ -146,6 +149,7 @@ def run_one(
 
 
 def _summarise_calls(record: dict) -> None:
+    """Add provider, model, tokens and cost totals to a record."""
     calls = record.get("calls", [])
     record["provider"] = calls[-1]["provider"] if calls else ""
     record["served_model"] = calls[-1]["model"] if calls else ""
@@ -155,6 +159,7 @@ def _summarise_calls(record: dict) -> None:
 
 
 def score(question: dict, record: dict) -> dict:
+    """Grade a record in place (a GradingError makes it an error, not a failure)."""
     try:
         result = grader.grade(question, record)
     except grader.GradingError as exc:
@@ -171,6 +176,7 @@ def execute(tasks, agent, model, delay, concurrency, client=None) -> list[dict]:
     """Ask every task. A 402 (no credit) stops the run: nothing more is sent."""
 
     def work(task):
+        """Ask one question once."""
         question, run = task
         return run_one(question, run, agent, model, delay, client)
 
@@ -190,6 +196,7 @@ def execute(tasks, agent, model, delay, concurrency, client=None) -> list[dict]:
 
 
 def ai_client(agent: str, model: str) -> AIClient | None:
+    """The AI client for an AI run (exits if there's no key), or None for the stub."""
     if agent != "ai":
         return None
     settings = get_settings().model_copy(update={"openrouter_model": model})
@@ -200,10 +207,12 @@ def ai_client(agent: str, model: str) -> AIClient | None:
 
 
 def order(records: list[dict]) -> list[dict]:
+    """Records sorted by question, then run."""
     return sorted(records, key=lambda r: (r["question_id"], r["run"]))
 
 
 def load_records(out_dir: Path) -> list[dict]:
+    """A saved run's records (for --rescore and --retry-errors)."""
     path = out_dir / "results.jsonl"
     if not path.exists():
         raise SystemExit(f"No saved results at {path}")
@@ -211,6 +220,7 @@ def load_records(out_dir: Path) -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line: run, rescore or retry, then write the reports."""
     parser = argparse.ArgumentParser(description="Run the Copperline evaluation.")
     parser.add_argument("--agent", choices=("stub", "ai"), default="stub")
     parser.add_argument("--model", help="Model to record (and use, for --agent ai)")
@@ -280,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _finish(out_dir, records, meta, not_built, questions) -> int:
+    """Write the reports and print the totals."""
     paths = report.write(out_dir, records, meta, not_built, questions)
     totals = report.totals(records)
     print(

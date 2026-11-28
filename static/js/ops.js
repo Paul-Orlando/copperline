@@ -2,17 +2,10 @@
 // comes from the server; text is set with textContent only.
 
 import { getJSON, postJSON } from "./api.js";
+import { $, el } from "./dom.js";
 import { money } from "./format.js";
 
-const $ = (id) => document.getElementById(id);
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
+/** One panel of totals: a heading and [label, value] rows. */
 function card(title, rows) {
   const section = el("section", "panel ops-card");
   const id = `ops-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`;
@@ -31,6 +24,7 @@ function card(title, rows) {
 
 const usd = (v) => `$${Number(v).toFixed(4)}`;
 
+/** Every totals panel, then show them in place of the passcode form. */
 function render(t) {
   const h = t.ai_health;
   const c = t.cost;
@@ -62,9 +56,15 @@ function render(t) {
       ["Figures withheld", h.withheld_figures],
       ["Fallback replies", h.fallback_replies],
     ]),
+    card("Today's AI budget", [
+      ["Estimated spend today (UTC)", usd(t.today.ai_spend_usd)],
+      ["Daily budget", usd(t.today.daily_budget_usd)],
+      ["Demo-saver mode", t.today.saver_mode ? "On: scripted assistants until midnight UTC" : "Off"],
+    ]),
     card("Limits reached", [
       ["Copper messages (per visitor)", t.limits_reached.copper_visitor],
-      ["Copper messages (per address)", t.limits_reached.copper_address],
+      ["Support messages (per visitor)", t.limits_reached.support_visitor],
+      ["AI messages (per address)", t.limits_reached.ai_address],
       ["Trades an hour", t.limits_reached.trades],
     ]),
     card("Estimated AI cost", [
@@ -82,12 +82,14 @@ function render(t) {
   $("ops-logout").hidden = false;
 }
 
+/** Fetch the totals (works only with a valid owner session). */
 async function load() {
   const res = await getJSON("/api/ops/summary");
   if (res.ok) render(res.data);
   return res.ok;
 }
 
+/** Send the passcode; on success, show the totals. */
 async function login(event) {
   event.preventDefault();
   const message = $("ops-message");
@@ -104,6 +106,7 @@ async function login(event) {
   $("ops-main").focus();
 }
 
+/** End the session and show the passcode form again. */
 async function logout() {
   await postJSON("/api/ops/logout");
   $("ops-summary").hidden = true;

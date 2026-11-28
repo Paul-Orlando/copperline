@@ -34,6 +34,7 @@ BUILT = frozenset(
 
 
 def is_built(tag: str) -> bool:
+    """True if a feature is built (the evaluation skips questions that need one that isn't)."""
     if tag not in ALL:
         raise ValueError(f"Unknown feature tag: {tag}")
     return tag in BUILT

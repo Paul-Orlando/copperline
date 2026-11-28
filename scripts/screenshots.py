@@ -33,12 +33,14 @@ MARKET: Market | None = None  # the screenshots' frozen market (set by serve)
 
 
 def _free_port() -> int:
+    """A free local port for the screenshot server."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
 def serve(db_path: str) -> tuple[uvicorn.Server, threading.Thread, str]:
+    """Run the app on a local port with a throwaway database and a frozen market."""
     settings = Settings(
         _env_file=None,
         db_path=db_path,
@@ -66,10 +68,12 @@ def serve(db_path: str) -> tuple[uvicorn.Server, threading.Thread, str]:
 
 
 def open_ticket(page: Page) -> None:
+    """Show the order ticket tab."""
     page.get_by_role("tab", name="Order ticket").click()
 
 
 def place_limit_and_alert(page: Page) -> None:
+    """Place a limit order and set an alert, for Orders & alerts."""
     page.locator('#watchlist .watch-row[data-ticker="AMZN"] .watch-select').click()
     open_ticket(page)
     page.get_by_label("Order type").select_option("limit")
@@ -87,6 +91,7 @@ def place_limit_and_alert(page: Page) -> None:
 
 
 def open_page(page: Page) -> None:
+    """Open the app as a new visitor, past the first-visit card and the tour."""
     page.goto("/")
     page.get_by_role("button", name="I understand").click()
     page.get_by_role("button", name="Skip tour").click()
@@ -94,6 +99,7 @@ def open_page(page: Page) -> None:
 
 
 def buy_positions(page: Page) -> None:
+    """Buy the demo positions with the order ticket."""
     open_ticket(page)
     for ticker, qty in BUYS:
         page.locator(f'#watchlist .watch-row[data-ticker="{ticker}"] .watch-select').click()
@@ -135,12 +141,14 @@ def use_help(page: Page) -> None:
 
 
 def approve_last_card(page: Page) -> None:
+    """Approve Copper's latest card."""
     card = page.locator("#copper-log .order-card").last
     card.get_by_role("button", name=re.compile("^Approve")).click()
     expect(page.locator("#copper-log .order-card").last).to_contain_text("Approved")
 
 
 def ask_copper(page: Page, message: str) -> None:
+    """Send Copper a message and wait for the reply."""
     page.get_by_role("tab", name="Copper").click()
     box = page.get_by_role("textbox", name="Message Copper")
     box.fill(message)
@@ -149,6 +157,7 @@ def ask_copper(page: Page, message: str) -> None:
 
 
 def shoot(page: Page, name: str, full_page: bool = False) -> None:
+    """Save one screenshot (pointer moved away, motion settled)."""
     page.mouse.move(0, 0)  # no chart crosshair under a resting pointer
     page.wait_for_timeout(400)
     page.screenshot(path=OUT / name, full_page=full_page)
@@ -156,6 +165,7 @@ def shoot(page: Page, name: str, full_page: bool = False) -> None:
 
 
 def main() -> None:
+    """Take every screenshot: desktop and phone, night and day."""
     OUT.mkdir(parents=True, exist_ok=True)
     for old in OUT.glob("*.png"):
         old.unlink()

@@ -17,6 +17,8 @@ HUNDRED = Decimal("100")
 
 @dataclass(frozen=True)
 class Position:
+    """A holding: shares and average cost."""
+
     ticker: str
     quantity: Decimal
     avg_cost: Decimal
@@ -24,12 +26,16 @@ class Position:
 
 @dataclass(frozen=True)
 class Holdings:
+    """A visitor's cash and positions."""
+
     cash: Decimal
     positions: tuple[Position, ...] = ()
 
 
 @dataclass(frozen=True)
 class PositionMetrics:
+    """One position's figures at current prices."""
+
     ticker: str
     quantity: Decimal
     avg_cost: Decimal
@@ -43,6 +49,7 @@ class PositionMetrics:
     _return: Decimal = field(repr=False, compare=False)  # unrounded, for ranking
 
     def as_dict(self) -> dict:
+        """The position's figures as JSON."""
         return {
             "ticker": self.ticker,
             "quantity": float(self.quantity),
@@ -59,6 +66,8 @@ class PositionMetrics:
 
 @dataclass(frozen=True)
 class PortfolioMetrics:
+    """The whole portfolio's figures at current prices."""
+
     cash: Decimal
     cash_weight_pct: Decimal
     positions_value: Decimal
@@ -73,10 +82,14 @@ class PortfolioMetrics:
     worst: PositionMetrics | None
 
     def position(self, ticker: str) -> PositionMetrics | None:
+        """One position's figures, or None if it isn't held."""
         return next((p for p in self.positions if p.ticker == ticker), None)
 
     def as_dict(self) -> dict:
+        """The portfolio's figures as JSON."""
+
         def ranked(p: PositionMetrics | None) -> dict | None:
+            """A best or worst position, briefly."""
             if p is None:
                 return None
             return {"ticker": p.ticker, "unrealized_pnl_pct": float(p.unrealized_pnl_pct)}
@@ -99,6 +112,7 @@ class PortfolioMetrics:
 
 
 def _ratio_pct(part: Decimal, whole: Decimal) -> Decimal:
+    """part / whole as a percentage (zero if whole is zero)."""
     return part / whole * HUNDRED if whole else ZERO
 
 
@@ -184,6 +198,8 @@ def concentration(largest_weight_pct) -> str:
 
 @dataclass(frozen=True)
 class FillRecord:
+    """A fill, as the value series replays it."""
+
     time: float  # unix seconds when it filled
     ticker: str
     side: str  # "buy" or "sell"
@@ -267,6 +283,7 @@ def trades_per_day(count: int, first_time: float | None, now: float) -> float:
 
 
 def rate_pct(part: int, whole: int) -> float | None:
+    """part / whole as a rounded percentage, or None if whole is zero."""
     return float(pct(_ratio_pct(Decimal(part), Decimal(whole)))) if whole else None
 
 

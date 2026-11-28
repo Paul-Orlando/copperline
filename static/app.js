@@ -17,6 +17,7 @@ import { toast } from "./js/toast.js";
 import * as tour from "./js/tour.js";
 import * as watchlist from "./js/watchlist.js";
 
+/** The phone's Buy and Sell buttons open the order ticket. */
 function initTicketButtons() {
   for (const button of document.querySelectorAll("[data-open-ticket]")) {
     button.addEventListener("click", (event) =>
@@ -25,6 +26,7 @@ function initTicketButtons() {
   }
 }
 
+/** Show a ticker everywhere (chart, ticket); on a phone, from the watchlist, go to Trade. */
 function select({ ticker, fromWatchlist = false }) {
   if (!state.names.has(ticker)) return;
   state.selected = ticker;
@@ -32,6 +34,7 @@ function select({ ticker, fromWatchlist = false }) {
   if (fromWatchlist && phoneQuery.matches) nav.setView("trade");
 }
 
+/** Store a price payload's quotes and tell every listener; it also says if there are new headlines. */
 function applyPrices(payload) {
   state.serverTime = payload.time ?? state.serverTime;
   for (const quote of payload.prices) {
@@ -51,6 +54,7 @@ function applyNotices(payload) {
   emit("notices", payload.notices);
 }
 
+/** Live prices and this visitor's notices over server-sent events. */
 function connectStream() {
   const source = new EventSource("/api/stream/prices");
   source.addEventListener("prices", (event) => applyPrices(JSON.parse(event.data)));
@@ -58,6 +62,7 @@ function connectStream() {
   // EventSource reconnects by itself after a dropped connection.
 }
 
+/** Start every part of the screen, then load the visitor's data and open the stream. */
 async function boot() {
   theme.init();
   nav.init();

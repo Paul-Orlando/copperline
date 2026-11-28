@@ -13,45 +13,36 @@ import time
 from datetime import UTC, datetime, timedelta
 
 from app import help as content
+from app import limits
 from app.agents.base import AgentResult, Turn
-from app.ai.client import KINDS, AIClient
-from app.copper_turns import CardError, Limited
-from app.db import now_iso, transaction
+from app.ai.client import AIClient, describe_calls
+from app.copper_turns import CardError
+from app.db import ago, iso, now_iso, transaction
 from app.market import Market
 from app.orders import notify
 from app.settings import Settings
 
-SUPPORT_MESSAGES_PER_HOUR = 20  # per visitor (CLAUDE.md)
-ADDRESS_MESSAGES_PER_HOUR = 60  # per address: the backstop against many guest sessions
-MAX_OPEN_CASES = 10
-MAX_CALLBACKS = 10
-MAX_DESCRIPTION = 1000
-TURNS_SHOWN = 40
+MAX_OPEN_CASES = 10  # per visitor
+MAX_CALLBACKS = 10  # per visitor
+MAX_DESCRIPTION = 1000  # characters, for case descriptions and chat messages
+TURNS_SHOWN = 40  # chat turns returned with the screen
 SIMULATED_LABEL = "Simulated reply"
 STATUSES = ("operational", "degraded", "down")
 
 
 class SupportError(Exception):
+    """A case, callback or chat request that can't be done, with a plain reason."""
+
     def __init__(self, message: str, status_code: int = 400):
+        """Keep the plain message and the HTTP status for the API."""
         super().__init__(message)
         self.message = message
         self.status_code = status_code
 
 
-def _iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
-def _ago(**delta) -> str:
-    return _iso(_now() - timedelta(**delta))
-
-
 def _reference(prefix: str, row_id: int) -> str:
-    return f"{prefix}-{_now():%y%m}-{row_id:04d}"
+    """A reference like CL-2611-0042: prefix, year and month, and the row's number."""
+    return f"{prefix}-{datetime.now(UTC):%y%m}-{row_id:04d}"
 
 
 # --- cases ---------------------------------------------------------------------------------------
@@ -77,6 +68,7 @@ def _reply_text(case: sqlite3.Row) -> str:
 
 
 def case_view(row: sqlite3.Row) -> dict:
+    """A case as the screen and the agent see it, with its labelled reply."""
     replied = row["reply"] is not None
     return {
         "id": row["id"],
@@ -104,6 +96,7 @@ def create_case(
     via: str = "form",
     reply_seconds: float = 20.0,
 ) -> dict:
+    """Open a case: checked, routed to the topic's team member, reply due after a delay."""
     topic = (topic or "").strip()
     description = " ".join((description or "").split())
     if topic not in content.TOPICS:
@@ -112,7 +105,7 @@ def create_case(
         raise SupportError("Describe the problem in a sentence or two.")
     description = description[:MAX_DESCRIPTION]
     member = content.owner(topic)
-    now = _now()
+    now = datetime.now(UTC)
     with transaction(conn):
         open_cases = conn.execute(
             "SELECT COUNT(*) FROM support_cases WHERE user_id = ? AND status = 'open'",
@@ -131,9 +124,9 @@ def create_case(
                 description,
                 member["name"],
                 via,
-                _iso(now + timedelta(seconds=reply_seconds)),
-                _iso(now),
-                _iso(now),
+                iso(now + timedelta(seconds=reply_seconds)),  # when the simulated reply is due
+                iso(now),
+                iso(now),
             ),
         )
         case_id = cur.lastrowid
@@ -174,6 +167,7 @@ def answer_due(conn: sqlite3.Connection, user_id: str | None = None) -> list[dic
 
 
 def list_cases(conn: sqlite3.Connection, user_id: str) -> list[dict]:
+    """This visitor's cases, newest first (answering any that are due)."""
     answer_due(conn, user_id)
     rows = conn.execute(
         "SELECT * FROM support_cases WHERE user_id = ? ORDER BY id DESC LIMIT 50", (user_id,)
@@ -182,6 +176,7 @@ def list_cases(conn: sqlite3.Connection, user_id: str) -> list[dict]:
 
 
 def close_case(conn: sqlite3.Connection, user_id: str, case_id: int) -> dict:
+    """Close one of this visitor's cases."""
     row = conn.execute(
         "SELECT * FROM support_cases WHERE id = ? AND user_id = ?", (case_id, user_id)
     ).fetchone()
@@ -202,6 +197,7 @@ def close_case(conn: sqlite3.Connection, user_id: str, case_id: int) -> dict:
 
 
 def callback_view(row: sqlite3.Row) -> dict:
+    """A callback request as the screen and the agent see it."""
     return {
         "id": row["id"],
         "reference": row["reference"],
@@ -227,6 +223,7 @@ def request_callback(
     *,
     via: str = "form",
 ) -> dict:
+    """Store a callback request (name, time, topic), routed to a team member."""
     name = " ".join((name or "").split())[:80]
     preferred_time = " ".join((preferred_time or "").split())[:80]
     topic = (topic or "").strip()
@@ -258,6 +255,7 @@ def request_callback(
 
 
 def list_callbacks(conn: sqlite3.Connection, user_id: str) -> list[dict]:
+    """This visitor's callback requests, newest first."""
     rows = conn.execute(
         "SELECT * FROM callbacks WHERE user_id = ? ORDER BY id DESC LIMIT 50", (user_id,)
     ).fetchall()
@@ -268,6 +266,7 @@ def list_callbacks(conn: sqlite3.Connection, user_id: str) -> list[dict]:
 
 
 def _feed_status(market: Market, now: float) -> dict:
+    """The price feed's health from when the simulator last ticked."""
     if market.frozen:
         return {"status": "operational", "detail": "Prices are held still for testing."}
     age = now - market.last_tick
@@ -279,6 +278,13 @@ def _feed_status(market: Market, now: float) -> dict:
 
 
 def _agent_status(conn: sqlite3.Connection, table: str, settings: Settings, name: str) -> dict:
+    """An agent's health from real signals: the key, the day's budget, recent failed calls."""
+    if limits.saver_mode(conn, settings):
+        return {
+            "status": "degraded",
+            "detail": f"Demo-saver mode: today's AI budget is used up, so {name}'s scripted "
+            "assistant answers until midnight UTC.",
+        }
     if not settings.openrouter_api_key:
         return {
             "status": "degraded",
@@ -287,7 +293,7 @@ def _agent_status(conn: sqlite3.Connection, table: str, settings: Settings, name
     rows = conn.execute(
         f"SELECT fallback FROM {table} WHERE status = 'done' AND created_at >= ? "  # noqa: S608
         "ORDER BY id DESC LIMIT 20",
-        (_ago(minutes=30),),
+        (ago(minutes=30),),
     ).fetchall()
     failed = sum(1 for r in rows if r["fallback"])
     if rows and failed == len(rows) and len(rows) >= 3:
@@ -324,39 +330,29 @@ def system_status(
 # --- the support chat's turns ------------------------------------------------------------------
 
 
-def start_turn(conn: sqlite3.Connection, user_id: str, address: str, message: str) -> int:
-    since = _ago(hours=1)
-    with transaction(conn):
-        mine = conn.execute(
-            "SELECT COUNT(*) FROM support_turns WHERE user_id = ? AND created_at >= ?",
-            (user_id, since),
-        ).fetchone()[0]
-        if mine >= SUPPORT_MESSAGES_PER_HOUR:
-            raise Limited(
-                f"You've reached the limit of {SUPPORT_MESSAGES_PER_HOUR} messages to "
-                "Copperline Support an hour. You can still open a case, request a callback or "
-                f"call {content.SUPPORT_PHONE}.",
-                kind="support_visitor",
-            )
-        shared = conn.execute(
-            "SELECT COUNT(*) FROM support_turns WHERE address = ? AND created_at >= ?",
-            (address, since),
-        ).fetchone()[0]
-        if shared >= ADDRESS_MESSAGES_PER_HOUR:
-            raise Limited(
-                "Copperline Support has had too many messages from your network this hour. "
-                f"You can still open a case or call {content.SUPPORT_PHONE}.",
-                kind="support_address",
-            )
-        cur = conn.execute(
-            "INSERT INTO support_turns (user_id, address, message, status, created_at) "
-            "VALUES (?, ?, ?, 'pending', ?)",
-            (user_id, address, message, now_iso()),
-        )
-    return cur.lastrowid
+def start_turn(
+    conn: sqlite3.Connection, settings: Settings, user_id: str, address: str, message: str
+) -> int:
+    """Check Support's hourly limits (per visitor, and per address across both agents) and
+    reserve a turn. Raises Limited."""
+    per_visitor = settings.support_messages_per_hour
+    return limits.reserve_turn(
+        conn,
+        "support_turns",
+        user_id,
+        address,
+        message,
+        per_visitor=per_visitor,
+        per_address=settings.ai_messages_per_address_per_hour,
+        over_visitor=f"You've reached the limit of {per_visitor} messages to Copperline "
+        "Support an hour. You can still open a case, request a callback or call "
+        f"{content.SUPPORT_PHONE}.",
+        agent="Copperline Support",
+    )
 
 
 def history(conn: sqlite3.Connection, user_id: str, before_id: int) -> list[Turn]:
+    """The visitor's recent support turns, as history for the next message."""
     from app.agents import support as agent  # the agent uses this module's cases and callbacks
 
     rows = conn.execute(
@@ -379,10 +375,12 @@ def run_turn(
     message: str,
     client: AIClient | None,
 ) -> dict:
-    from app.agents import support as agent
+    """One message to Copperline Support: limits, the agent (AI, or the scripted assistant in
+    demo-saver mode or when the AI fails), then store everything."""
+    from app.agents import support as agent  # the agent imports this module's cases
 
     message = " ".join(message.split())[:MAX_DESCRIPTION]
-    turn_id = start_turn(conn, user_id, address, message)
+    turn_id = start_turn(conn, settings, user_id, address, message)
     try:
         result = agent.handle_message(
             user_id,
@@ -390,6 +388,7 @@ def run_turn(
             history(conn, user_id, turn_id),
             conn=conn,
             market=market,
+            saver=limits.saver_mode(conn, settings),
             engine="ai",
             client=client,
             settings=settings,
@@ -402,6 +401,7 @@ def run_turn(
 
 
 def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: AgentResult):
+    """Store a support reply, its call figures, actions and audit."""
     calls = result.calls
     served = [c for c in calls if not c.error] or calls
     audit = {
@@ -436,6 +436,7 @@ def finish_turn(conn: sqlite3.Connection, user_id: str, turn_id: int, result: Ag
 
 
 def _turn_view(row: sqlite3.Row) -> dict:
+    """A stored support turn as the chat shows it."""
     return {
         "id": row["id"],
         "message": row["message"],
@@ -447,6 +448,7 @@ def _turn_view(row: sqlite3.Row) -> dict:
 
 
 def get_turn(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
+    """One of this visitor's support turns (404 if it isn't theirs)."""
     row = conn.execute(
         "SELECT * FROM support_turns WHERE id = ? AND user_id = ?", (turn_id, user_id)
     ).fetchone()
@@ -456,6 +458,7 @@ def get_turn(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
 
 
 def list_turns(conn: sqlite3.Connection, user_id: str, limit: int = TURNS_SHOWN) -> list[dict]:
+    """This visitor's recent support turns, oldest first."""
     rows = conn.execute(
         "SELECT * FROM support_turns WHERE user_id = ? AND status = 'done' "
         "ORDER BY id DESC LIMIT ?",
@@ -465,6 +468,7 @@ def list_turns(conn: sqlite3.Connection, user_id: str, limit: int = TURNS_SHOWN)
 
 
 def _describe_action(action: dict) -> str:
+    """A support action in words, for the audit."""
     kind = action["kind"]
     if kind == "case_created":
         return (
@@ -501,22 +505,7 @@ def turn_details(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
         "Copperline Support can't trade, change orders or watchlists, reset anything or see "
         "another visitor's data: it has no tools for any of that.",
     ]
-    calls = []
-    for call in audit.get("calls", []):
-        if call["provider"] == "stub":
-            calls.append("The scripted assistant answered (no AI call, no cost).")
-            continue
-        line = (
-            f"{call['model']}, served by {call['provider']}: {call['prompt_tokens']:,} tokens "
-            f"in, {call['completion_tokens']:,} out, ${call['cost_usd']:.4f}, "
-            f"{call['seconds']:.1f} s."
-        )
-        if call.get("error"):
-            line += f" Problem: {call['error']}."
-        calls.append(line)
-    if audit.get("fallback"):
-        reason = KINDS.get(audit["fallback"], audit["fallback"])
-        calls.insert(0, f"The AI was unavailable ({reason}).")
+    calls = describe_calls(audit)
     checks = [c["detail"] for c in audit.get("checks", [])]
     if audit.get("withheld"):
         checks.append(f"Figures withheld from the reply: {', '.join(audit['withheld'])}.")
@@ -530,7 +519,7 @@ def turn_details(conn: sqlite3.Connection, user_id: str, turn_id: int) -> dict:
         "created_at": row["created_at"],
         "sections": [
             {"title": "What Copperline Support was given", "items": given},
-            {"title": "The AI call", "items": calls or ["No AI call was made."]},
+            {"title": "The AI call", "items": calls},
             {"title": "Checks", "items": checks or ["No checks ran."]},
             {"title": "What it did", "items": actions or ["Nothing: it only answered."]},
         ],

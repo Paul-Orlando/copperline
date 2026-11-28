@@ -6,7 +6,7 @@ import sqlite3
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -222,12 +222,33 @@ _initialised: set[str] = set()
 _init_lock = threading.Lock()
 
 
+# Every timestamp is stored as UTC text in one fixed format, so comparing the text orders the
+# times correctly (created_at >= ago(hours=1) works in plain SQL).
+ISO_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+
+
+def iso(dt: datetime) -> str:
+    """A datetime as stored text (UTC)."""
+    return dt.astimezone(UTC).strftime(ISO_FORMAT)
+
+
 def now_iso() -> str:
-    """UTC timestamp in one fixed format, so text comparison orders correctly."""
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    """The current time as stored text."""
+    return iso(datetime.now(UTC))
+
+
+def ago(**delta: float) -> str:
+    """A time in the past as stored text, e.g. ago(hours=1)."""
+    return iso(datetime.now(UTC) - timedelta(**delta))
+
+
+def parse_iso(text: str) -> datetime:
+    """Stored text back to an aware UTC datetime."""
+    return datetime.strptime(text, ISO_FORMAT).replace(tzinfo=UTC)
 
 
 def connect(db_path: str) -> sqlite3.Connection:
+    """Open the database (creating the schema and running migrations once per file)."""
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     # Autocommit mode; writes use `transaction` for explicit, immediate locking.
@@ -245,6 +266,7 @@ def connect(db_path: str) -> sqlite3.Connection:
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns introduced after a table was first created."""
     for table, column, definition in MIGRATIONS:
         columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column not in columns:
@@ -253,6 +275,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
 @contextmanager
 def transaction(conn: sqlite3.Connection) -> Iterator[None]:
+    """BEGIN IMMEDIATE ... COMMIT, rolling back on any error."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         yield
@@ -263,6 +286,7 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
 
 
 def get_db(settings: Annotated[Settings, Depends(get_settings)]) -> Iterator[sqlite3.Connection]:
+    """One connection per request (a FastAPI dependency), closed afterwards."""
     conn = connect(settings.db_path)
     try:
         yield conn

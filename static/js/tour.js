@@ -1,6 +1,7 @@
 // The first-visit tour: three short steps (watchlist, order ticket, Copper) after the "Before
 // you start" card, with Skip. It can be replayed from the top bar (or More, on a phone).
 
+import { $ } from "./dom.js";
 import { setView, showSideTab } from "./nav.js";
 import { phoneQuery, reducedMotion } from "./state.js";
 
@@ -28,12 +29,11 @@ const STEPS = [
     side: "copper",
   },
 ];
+let index = 0; // the step showing
+let opener = null; // the Tour button that started it (focus returns there)
+let highlighted = null; // the element outlined for the current step
 
-const $ = (id) => document.getElementById(id);
-let index = 0;
-let opener = null;
-let highlighted = null;
-
+/** True once this browser has finished or skipped the tour. */
 function done() {
   try {
     return window.localStorage.getItem(KEY) === "1";
@@ -42,6 +42,7 @@ function done() {
   }
 }
 
+/** Position the tour dialog beside its target, inside the window. */
 function place(dialog, target) {
   dialog.style.margin = "0";
   const box = target.getBoundingClientRect();
@@ -60,6 +61,7 @@ function place(dialog, target) {
   dialog.style.top = `${Math.round(top)}px`;
 }
 
+/** Show the current step: switch view or tab, highlight the target, update the dialog. */
 function show() {
   const step = STEPS[index];
   if (phoneQuery.matches) setView(step.view);
@@ -81,6 +83,7 @@ function show() {
   $("tour-next").focus();
 }
 
+/** Remember the tour as done and close it. */
 function finish() {
   try {
     window.localStorage.setItem(KEY, "1");
@@ -90,6 +93,7 @@ function finish() {
   if ($("tour").open) $("tour").close();
 }
 
+/** Start the tour at step one (from the first-visit card or the Tour button). */
 export function start(from = null) {
   opener = from;
   index = 0;
@@ -101,6 +105,7 @@ export function startIfNew() {
   if (!done()) start(null);
 }
 
+/** Wire the tour's buttons, Escape, focus return and resizing. */
 export function init() {
   for (const button of document.querySelectorAll(".tour-open")) {
     button.addEventListener("click", (event) => start(event.currentTarget));

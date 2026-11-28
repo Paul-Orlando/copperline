@@ -53,7 +53,10 @@ def describe(side: str, quantity, ticker: str, order_type: str, limit=None, stop
 
 
 def order_view(row: sqlite3.Row) -> dict:
+    """An order as the screens and Copper see it, with a plain description."""
+
     def f(x):
+        """A stored number as a float (None stays None)."""
         return None if x is None else float(x)
 
     order_type = row["order_type"] or "market"
@@ -107,6 +110,7 @@ class Pending:
 
 
 def _price(raw, label: str) -> Decimal:
+    """A limit, stop or alert price to the cent, checked; OrderRejected if not valid."""
     if raw is None or raw == "":
         raise OrderRejected(f"Enter a {label}.")
     value = cents(dec(raw))
@@ -195,6 +199,7 @@ def place_order(
     amount=None,
     limit_price=None,
     stop_price=None,
+    trades_per_hour: int | None = None,
 ) -> dict:
     """Place any order. Market orders fill now; the others wait as open orders.
 
@@ -207,11 +212,13 @@ def place_order(
         a = None if amount is None else dec(amount)
         return {
             "status": "filled",
-            "fill": place_market_order(conn, market, user_id, ticker, side, q, a),
+            "fill": place_market_order(
+                conn, market, user_id, ticker, side, q, a, trades_per_hour=trades_per_hour
+            ),
         }
 
     with transaction(conn):
-        count_trade(conn, user_id)
+        count_trade(conn, user_id, trades_per_hour)
         try:
             p = check_pending(
                 conn,
@@ -250,7 +257,10 @@ def place_order(
 
 
 def _insert(conn, user_id, ticker, side, order_type, p: Pending | None, reason, limit, stop) -> int:
+    """Store a pending order as open, or as rejected with its reason."""
+
     def f(x):
+        """A number as a float for SQLite (None stays None)."""
         return None if x is None else float(x)
 
     now = now_iso()
@@ -280,6 +290,7 @@ def _insert(conn, user_id, ticker, side, order_type, p: Pending | None, reason, 
 
 
 def open_orders(conn: sqlite3.Connection, user_id: str) -> list[dict]:
+    """This visitor's open orders, oldest first."""
     rows = conn.execute(
         "SELECT * FROM orders WHERE user_id = ? AND status = 'open' ORDER BY id", (user_id,)
     ).fetchall()
@@ -296,13 +307,17 @@ def order_history(conn: sqlite3.Connection, user_id: str, limit: int = 100) -> l
 
 
 class NotFound(Exception):
+    """An order or alert that isn't this visitor's, or can't change any more."""
+
     def __init__(self, message: str, status_code: int = 404):
+        """Keep the plain message and the HTTP status for the API."""
         super().__init__(message)
         self.message = message
         self.status_code = status_code
 
 
 def cancel_order(conn: sqlite3.Connection, user_id: str, order_id: int) -> dict:
+    """Cancel one of this visitor's open orders."""
     with transaction(conn):
         row = conn.execute(
             "SELECT * FROM orders WHERE id = ? AND user_id = ?", (order_id, user_id)
@@ -324,6 +339,7 @@ def cancel_order(conn: sqlite3.Connection, user_id: str, order_id: int) -> dict:
 
 
 def alert_view(row: sqlite3.Row) -> dict:
+    """An alert as the screens and Copper see it."""
     return {
         "id": row["id"],
         "ticker": row["ticker"],
@@ -363,6 +379,7 @@ def check_alert(market: Market, ticker: str, condition: str, price) -> tuple[str
 
 
 def create_alert(conn: sqlite3.Connection, market: Market, user_id: str, ticker, condition, price):
+    """Store a checked alert for this visitor (up to MAX_ACTIVE_ALERTS active)."""
     symbol, condition, level = check_alert(market, ticker, condition, price)
     with transaction(conn):
         active = conn.execute(
@@ -390,10 +407,12 @@ def list_alerts(conn: sqlite3.Connection, user_id: str) -> list[dict]:
 
 
 def active_alerts(conn: sqlite3.Connection, user_id: str) -> list[dict]:
+    """This visitor's alerts that haven't triggered yet."""
     return [a for a in list_alerts(conn, user_id) if a["status"] == "active"]
 
 
 def delete_alert(conn: sqlite3.Connection, user_id: str, alert_id: int) -> None:
+    """Delete one of this visitor's alerts."""
     cur = conn.execute("DELETE FROM alerts WHERE id = ? AND user_id = ?", (alert_id, user_id))
     if cur.rowcount != 1:
         raise NotFound("That alert wasn't found.")
@@ -403,6 +422,7 @@ def delete_alert(conn: sqlite3.Connection, user_id: str, alert_id: int) -> None:
 
 
 def notify(conn: sqlite3.Connection, user_id: str, kind: str, message: str) -> dict:
+    """Queue a message for one visitor's screen (sent once over the price stream)."""
     cur = conn.execute(
         "INSERT INTO notifications (user_id, kind, message, created_at) VALUES (?, ?, ?, ?)",
         (user_id, kind, message, now_iso()),

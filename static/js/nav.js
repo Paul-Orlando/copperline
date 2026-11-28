@@ -12,6 +12,7 @@ const PAGE_HEADING = {
   help: "help-heading",
 };
 
+/** Show one phone view and mark its bottom tab. */
 export function setView(view) {
   document.body.dataset.view = view;
   const tab = view === "analytics" || view === "help" ? "more" : view;
@@ -22,6 +23,7 @@ export function setView(view) {
   emit("view", view);
 }
 
+/** Show one screen on wider layouts (and the matching view on a phone). */
 function setPage(page, { focus = false } = {}) {
   if (!PAGES.includes(page)) page = "trade";
   document.body.dataset.page = page;
@@ -34,12 +36,14 @@ function setPage(page, { focus = false } = {}) {
   emit("page", page);
 }
 
+/** Open the screen the address names (#orders, #analytics, ...). */
 function fromHash(focus) {
   const page = window.location.hash.replace("#", "") || "trade";
   // Other anchors (such as the skip link's #main) aren't pages: stay where you are.
   if (PAGES.includes(page)) setPage(page, { focus });
 }
 
+/** Show the order ticket or Copper in the right column (remembered). */
 export function showSideTab(name) {
   const side = document.querySelector(".side");
   side.dataset.tab = name;
@@ -55,6 +59,7 @@ export function showSideTab(name) {
   }
 }
 
+/** The right column's tabs, with arrow-key movement, starting on the saved tab. */
 function initSideTabs() {
   const tabs = [...document.querySelectorAll('.side-tabs [role="tab"]')];
   for (const tab of tabs) {
@@ -75,6 +80,7 @@ function initSideTabs() {
   showSideTab(saved === "ticket" ? "ticket" : "copper");
 }
 
+/** Wire the bottom tabs, the address and the right-column tabs. */
 export function init() {
   for (const button of document.querySelectorAll(".tabbar button")) {
     button.addEventListener("click", () => setView(button.dataset.view));

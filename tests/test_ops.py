@@ -91,11 +91,8 @@ def test_totals_only(make_client, copper_model):
         assert secret not in text, secret
 
 
-def test_limits_reached_are_counted(make_client, monkeypatch):
-    from app import trading
-
-    monkeypatch.setattr(trading, "TRADES_PER_HOUR", 1)
-    client = make_client(ops_passcode="copper-owner-passcode")
+def test_limits_reached_are_counted(make_client):
+    client = make_client(ops_passcode="copper-owner-passcode", trades_per_hour=1)
     buy(client, "F", shares=1)
     assert buy(client, "F", shares=1).status_code == 429
     login(client, "copper-owner-passcode")

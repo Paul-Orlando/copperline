@@ -31,6 +31,7 @@ def copper_context(
     message: str = "",
     last_suggestion: dict | None = None,
 ) -> dict:
+    """Everything Copper is given for one message: figures from the server only."""
     metrics = portfolio_metrics(conn, market, user_id).as_dict()
     cash = dec(metrics["cash"])
     for pos in metrics["positions"]:
@@ -73,6 +74,7 @@ def copper_context(
 
 
 def _open_order(o: dict) -> dict:
+    """An open order as Copper sees it: id, ticker, side, size, type and prices."""
     out = {
         "order_id": o["id"],
         "ticker": o["ticker"],
@@ -88,6 +90,7 @@ def _open_order(o: dict) -> dict:
 
 
 def _alert(a: dict) -> dict:
+    """An active alert as Copper sees it."""
     return {
         "alert_id": a["id"],
         "ticker": a["ticker"],
@@ -97,6 +100,7 @@ def _alert(a: dict) -> dict:
 
 
 def _event(e: dict) -> dict:
+    """A simulated market event as Copper sees it, with its label."""
     return {
         "ticker": e["ticker"],
         "headline": e["headline"],

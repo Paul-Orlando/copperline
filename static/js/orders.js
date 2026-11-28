@@ -2,10 +2,9 @@
 // history. Every figure comes from the server; text is set with textContent only.
 
 import { deleteJSON, getJSON, postJSON } from "./api.js";
+import { $, cell } from "./dom.js";
 import { money, shares, timeOfDay } from "./format.js";
 import { announce, on, state } from "./state.js";
-
-const $ = (id) => document.getElementById(id);
 
 const TYPE_NAMES = { market: "Market", limit: "Limit", stop: "Stop", stop_limit: "Stop-limit" };
 const STATUS_NAMES = {
@@ -15,14 +14,7 @@ const STATUS_NAMES = {
   rejected: "Rejected",
 };
 
-function cell(content, className = "") {
-  const td = document.createElement("td");
-  if (className) td.className = className;
-  if (content instanceof Node) td.append(content);
-  else td.textContent = content;
-  return td;
-}
-
+/** "Buy AAPL" or "Sell AAPL". */
 function orderLabel(o) {
   return `${o.side === "buy" ? "Buy" : "Sell"} ${o.ticker}`;
 }
@@ -34,6 +26,7 @@ function triggerText(o) {
   return `stop ${money(o.stop_price)}, limit ${money(o.limit_price)}`;
 }
 
+/** The open-orders table, each row with Cancel, and the count in the nav. */
 function renderOpen(list) {
   const rows = list.map((o) => {
     const tr = document.createElement("tr");
@@ -61,6 +54,7 @@ function renderOpen(list) {
   $("orders-count").textContent = list.length ? `(${list.length})` : "";
 }
 
+/** The alerts list, each with Delete. */
 function renderAlerts(list) {
   const items = list.map((a) => {
     const li = document.createElement("li");
@@ -84,6 +78,7 @@ function renderAlerts(list) {
   $("alerts-empty").hidden = items.length > 0;
 }
 
+/** Every order that isn't open, with the reason for failed and rejected ones. */
 function renderHistory(list) {
   const rows = list.map((o) => {
     const tr = document.createElement("tr");
@@ -114,25 +109,30 @@ function renderHistory(list) {
   $("history-empty").hidden = rows.length > 0;
 }
 
+/** Fetch and draw the open orders. */
 export async function loadOpen() {
   const res = await getJSON("/api/orders/open");
   if (res.ok) renderOpen(res.data.orders);
 }
 
+/** Fetch and draw the alerts. */
 export async function loadAlerts() {
   const res = await getJSON("/api/alerts");
   if (res.ok) renderAlerts(res.data.alerts);
 }
 
+/** Fetch and draw the order history. */
 export async function loadHistory() {
   const res = await getJSON("/api/orders/history");
   if (res.ok) renderHistory(res.data.orders);
 }
 
+/** Fetch and draw open orders, alerts and history. */
 export function loadAll() {
   return Promise.all([loadOpen(), loadAlerts(), loadHistory()]);
 }
 
+/** Cancel an open order, then move focus to the open-orders heading. */
 async function cancelOrder(order, button) {
   button.disabled = true;
   const res = await deleteJSON(`/api/orders/${order.id}`);
@@ -147,6 +147,7 @@ async function cancelOrder(order, button) {
   $("open-orders-heading").focus();
 }
 
+/** Delete an alert, then move focus to the alerts heading. */
 async function deleteAlert(alert, button) {
   button.disabled = true;
   const res = await deleteJSON(`/api/alerts/${alert.id}`);
@@ -160,12 +161,14 @@ async function deleteAlert(alert, button) {
   $("alerts-heading").focus();
 }
 
+/** The alert form's message line. */
 function setAlertMessage(text, kind = "") {
   const el = $("alert-message");
   el.textContent = text;
   el.classList.toggle("error", kind === "error");
 }
 
+/** Set an alert from the form (ticker and a numeric price are required). */
 async function addAlert(event) {
   event.preventDefault();
   const ticker = $("alert-ticker").value.trim() || state.selected || "";
@@ -196,6 +199,7 @@ async function addAlert(event) {
   loadAlerts();
 }
 
+/** Wire the alert form and reload when orders, fills or notices change. */
 export function init() {
   $("alert-form").addEventListener("submit", addAlert);
   for (const id of ["open-orders-heading", "alerts-heading"]) $(id).tabIndex = -1;

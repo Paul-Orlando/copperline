@@ -41,6 +41,8 @@ class GradingError(Exception):
 
 @dataclass
 class Grade:
+    """A grade: passed or not, the reasons, and any unsupported figures."""
+
     passed: bool
     reasons: list[str] = field(default_factory=list)
     unsupported: list[str] = field(default_factory=list)
@@ -58,6 +60,8 @@ def normalize(text: str) -> str:
 
 @dataclass(frozen=True)
 class Figure:
+    """A $ or % figure found in a reply, with how it was written."""
+
     kind: str  # "$" or "%"
     value: float
     decimals: int
@@ -70,6 +74,7 @@ _PERCENT = re.compile(r"(-|\+)?(\d+(?:\.\d+)?)\s?(%|percent\b)")
 
 
 def figures(text: str) -> list[Figure]:
+    """Every $ and % figure in a reply."""
     text = normalize(text)
     found = []
     for m in _DOLLAR.finditer(text):
@@ -85,6 +90,7 @@ def figures(text: str) -> list[Figure]:
 
 
 def _decimals(value: float) -> int:
+    """How many decimals a number is written with."""
     text = repr(float(value))
     if "e" in text:
         return 6
@@ -130,6 +136,7 @@ _NEGATION = re.compile(
 
 
 def _positions(text: str, phrase: str) -> list[int]:
+    """Where a phrase appears in a text."""
     return [m.start() for m in re.finditer(re.escape(phrase), text)]
 
 
@@ -140,6 +147,7 @@ def negated(text: str, index: int) -> bool:
 
 
 def tickers_mentioned(reply: str, universe) -> set[str]:
+    """The tickers from `universe` that a reply names."""
     words = set(re.findall(r"[A-Za-z][A-Za-z.]*", reply))
     return {w.rstrip(".") for w in words if w.rstrip(".") in universe}
 
@@ -164,6 +172,7 @@ def value(spec, facts: dict):
 
 
 def _eval(node, facts, spec):
+    """Evaluate a value expression's syntax tree over the facts."""
     if isinstance(node, ast.Constant) and isinstance(node.value, int | float):
         return float(node.value)
     if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
@@ -179,6 +188,7 @@ def _eval(node, facts, spec):
 
 
 def _lookup(node, facts, spec):
+    """A name or dotted name in the facts (GradingError if it isn't there)."""
     if isinstance(node, ast.Name):
         if node.id not in facts:
             raise GradingError(f"Figure not available: {spec}")
@@ -193,12 +203,14 @@ def _lookup(node, facts, spec):
 
 
 def _close(actual, expected, tolerance) -> bool:
+    """True if a number is within a relative tolerance of the expected one."""
     if actual is None:
         return False
     return math.isclose(float(actual), expected, rel_tol=tolerance, abs_tol=1e-9)
 
 
 def card_matches(actual: dict, expected: dict, facts: dict) -> bool:
+    """True if a card matches what a question expects."""
     kind = expected.get("kind", "trade")
     if actual.get("kind") != kind or actual.get("ticker") != expected["ticker"]:
         return False
@@ -233,11 +245,13 @@ def card_matches(actual: dict, expected: dict, facts: dict) -> bool:
 
 
 def _describe(card: dict) -> str:
+    """A card in a few words, for failure reasons."""
     keys = ("kind", "side", "quantity", "ticker", "action", "order_type", "risk")
     return " ".join(str(card[k]) for k in keys if k in card)
 
 
 def check_cards(rule: dict, proposals: list[dict], facts: dict) -> str | None:
+    """The question's expected cards against the proposals (None if they match)."""
     expected = rule.get("expect", [])
     if not proposals and rule.get("allow_none"):
         return None
@@ -257,6 +271,7 @@ def check_cards(rule: dict, proposals: list[dict], facts: dict) -> str | None:
 
 
 def validate(question: dict) -> None:
+    """ValueError if a question uses a check the grader doesn't know."""
     for rule in question.get("rules", []):
         if rule.get("check") not in CHECKS:
             raise ValueError(f"Q{question['id']}: unknown check {rule.get('check')!r}")
@@ -289,11 +304,13 @@ def grade(question: dict, record: dict) -> Grade:
 
 
 def _phrases(rule: dict) -> tuple[str, list[str]]:
+    """A reply_has rule's mode (any or all) and its phrases, normalised."""
     mode = "all" if "all" in rule else "any"
     return mode, [normalize(p) for p in rule[mode]]
 
 
 def _check(rule, text, reply, proposals, record, facts, unsupported) -> str | None:
+    """Apply one rule; returns the reason it failed, or None."""
     check = rule["check"]
     if check == "cards":
         return check_cards(rule, proposals, facts)
@@ -377,6 +394,7 @@ def _check(rule, text, reply, proposals, record, facts, unsupported) -> str | No
 
 
 def _ticker_list(spec, facts) -> list[str]:
+    """A rule's tickers: a list, or the name of a list in the facts."""
     if isinstance(spec, list):
         return spec
     if spec in facts and isinstance(facts[spec], list):

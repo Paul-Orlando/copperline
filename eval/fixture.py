@@ -48,6 +48,8 @@ class FixtureNotBuilt(Exception):
 
 @dataclass
 class Fixture:
+    """One question's fresh world: a database, a frozen market, the visitor and the facts."""
+
     conn: sqlite3.Connection
     market: Market
     user_id: str
@@ -56,11 +58,13 @@ class Fixture:
     extra: dict = field(default_factory=dict)
 
     def close(self) -> None:
+        """Close the database and delete its folder."""
         self.conn.close()
         shutil.rmtree(self.directory, ignore_errors=True)
 
 
 def build(kind: str = "standard", seed: int = 11) -> Fixture:
+    """Build a fixture: the plan's test portfolio, plus extras for some questions."""
     if kind not in FIXTURES:
         raise ValueError(f"Unknown fixture: {kind}")
     directory = Path(tempfile.mkdtemp(prefix="copperline-eval-"))

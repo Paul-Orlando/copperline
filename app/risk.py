@@ -76,6 +76,7 @@ def check_fill(
 def _after_buy(
     holdings: Holdings, ticker: str, quantity: Decimal, cost: Decimal, held: Position | None
 ) -> Holdings:
+    """The holdings as they would be after a buy (for the position-limit check)."""
     others = tuple(p for p in holdings.positions if p.ticker != ticker)
     if held:
         bought = replace(held, quantity=held.quantity + quantity)

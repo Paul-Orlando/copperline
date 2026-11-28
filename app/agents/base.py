@@ -6,6 +6,8 @@ from dataclasses import asdict, dataclass, field
 
 @dataclass(frozen=True)
 class Turn:
+    """One message in a conversation, as the agents see their history."""
+
     role: str  # "user" or "assistant"
     content: str
     # On an assistant turn: the trade it offered ("Want me to set that up?"), as data, so a
@@ -14,6 +16,7 @@ class Turn:
 
 
 def as_turns(history: Iterable[Turn | Mapping] | None) -> list[Turn]:
+    """History as Turn objects, whether given as Turns or as dicts."""
     turns = []
     for item in history or ():
         if isinstance(item, Turn):
@@ -64,15 +67,19 @@ class Proposal:
     derived: str | None = None  # a figure the server worked out for the card (a stop from a %)
 
     def as_dict(self) -> dict:
+        """The card as JSON, leaving out fields that don't apply."""
         return {k: v for k, v in asdict(self).items() if v is not None}
 
 
 @dataclass
 class SupportAction:
+    """Something Copperline Support did: a case, a callback or a handoff."""
+
     kind: str  # "case_created", "callback_requested" or "handoff"
     detail: dict = field(default_factory=dict)
 
     def as_dict(self) -> dict:
+        """The action as JSON: its kind plus its details."""
         return {"kind": self.kind, **self.detail}
 
 
@@ -89,11 +96,14 @@ class CallRecord:
     error: str | None = None
 
     def as_dict(self) -> dict:
+        """The call record as JSON."""
         return asdict(self)
 
 
 @dataclass
 class AgentResult:
+    """One answer from an agent: the reply, what it proposed or did, and the audit."""
+
     reply: str
     proposals: list[Proposal] = field(default_factory=list)
     fills: list[dict] = field(default_factory=list)  # auto-execute fills only
@@ -111,6 +121,7 @@ class AgentResult:
     suggestion: dict | None = None  # the trade this reply offers, stored for the next turn
 
     def as_dict(self) -> dict:
+        """The whole result as JSON (stored for the audit and graded by the evaluation)."""
         return {
             "suggestion": self.suggestion,
             "reply": self.reply,

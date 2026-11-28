@@ -3,12 +3,14 @@
 // textContent only.
 
 import { getJSON, postJSON } from "./api.js";
+import { showDetails } from "./details.js";
+import { $, el } from "./dom.js";
 import { money, shares } from "./format.js";
+import { renderLimitNote } from "./limits.js";
 import { announce, emit } from "./state.js";
 
-const $ = (id) => document.getElementById(id);
-let sending = false;
-let autoExecute = false;
+let sending = false; // one message at a time
+let autoExecute = false; // mirrors the server's switch for this visitor
 
 const STATUS_TEXT = {
   proposed: "Waiting for your approval",
@@ -17,15 +19,9 @@ const STATUS_TEXT = {
   failed: "Not carried out",
 };
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
 const TYPE_NAMES = { limit: "limit", stop: "stop", stop_limit: "stop-limit" };
 
+/** A card's title, e.g. "Buy 2 AAPL (limit)" or "Add PYPL to watchlist". */
 function cardTitle(card) {
   if (card.kind === "watchlist") {
     return card.action === "add"
@@ -39,6 +35,7 @@ function cardTitle(card) {
   return `${verb} ${shares(card.quantity)} ${card.ticker}${type}`;
 }
 
+/** The card's badge text and colour class. */
 function kindLabel(card) {
   if (card.kind === "watchlist") return ["Watchlist", "watch"];
   if (card.kind === "alert") return ["Alert", "watch"];
@@ -48,6 +45,7 @@ function kindLabel(card) {
   return [type ? `${verb} ${type}` : verb, card.side];
 }
 
+/** A card's status in words, with its order number, reason or note. */
 function statusLine(card) {
   let text = STATUS_TEXT[card.status] || card.status;
   if (card.status === "approved" && card.auto) text = "Done by auto-execute";
@@ -57,6 +55,7 @@ function statusLine(card) {
   return text;
 }
 
+/** One order card: figures, Risk's verdict, status and its buttons. */
 function renderCard(card) {
   const title = cardTitle(card);
   const article = el("article", `order-card status-${card.status}`);
@@ -121,6 +120,7 @@ function renderCard(card) {
   return article;
 }
 
+/** Redraw a card after a change and move focus to its status. */
 function replaceCard(article, card) {
   const fresh = renderCard(card);
   article.replaceWith(fresh);
@@ -128,6 +128,7 @@ function replaceCard(article, card) {
   return fresh;
 }
 
+/** Approve a card; the server runs Risk again and returns the result. */
 async function approve(card, article, button) {
   for (const b of article.querySelectorAll(".card-actions button")) b.disabled = true;
   button.textContent = "Approving…";
@@ -147,6 +148,7 @@ async function approve(card, article, button) {
   if (res.data.orders_changed) emit("orders-changed");
 }
 
+/** Decline a card: nothing changes. */
 async function decline(card, article) {
   for (const b of article.querySelectorAll(".card-actions button")) b.disabled = true;
   const res = await postJSON(`/api/copper/cards/${card.id}/decline`);
@@ -159,6 +161,7 @@ async function decline(card, article) {
   announce(res.data.message);
 }
 
+/** Open the order ticket filled in from the card (the card stays until decided). */
 function edit(card, article, button) {
   // The order ticket opens with the card's details; the card stays until approved or declined.
   emit("select", { ticker: card.ticker });
@@ -173,6 +176,7 @@ function edit(card, article, button) {
   announce(`Order ticket filled in: ${cardTitle(card)}. Check it, then place the order.`);
 }
 
+/** One exchange: the visitor's message, Copper's reply, its cards and Details. */
 function renderTurn(turn) {
   const frag = document.createDocumentFragment();
   frag.append(el("p", "msg msg-you", turn.message));
@@ -183,23 +187,26 @@ function renderTurn(turn) {
   const details = el("button", "link-button details-link", "Details");
   details.type = "button";
   details.setAttribute("aria-label", "Details: why did Copper do that?");
-  details.addEventListener("click", () => showDetails(turn.id, details));
+  details.addEventListener("click", () => showCopperDetails(turn.id, details));
   reply.append(details);
   frag.append(reply);
   return frag;
 }
 
+/** Scroll the conversation to the latest message. */
 function scrollToEnd() {
   const log = $("copper-log");
   log.scrollTop = log.scrollHeight;
 }
 
+/** Add an exchange to the conversation. */
 function addTurn(turn) {
   $("copper-empty").hidden = true;
   $("copper-log").append(renderTurn(turn));
   scrollToEnd();
 }
 
+/** What the screen reader hears for a reply, with its cards. */
 function spoken(turn) {
   const pending = turn.cards.filter((c) => c.status === "proposed").length;
   const done = turn.cards.filter((c) => c.status === "approved").length;
@@ -209,6 +216,7 @@ function spoken(turn) {
   return text;
 }
 
+/** Send a message to Copper and show the reply (or the reason it couldn't be sent). */
 async function send(message) {
   const text = message.trim();
   if (!text || sending) return;
@@ -243,6 +251,7 @@ async function send(message) {
   }
   mine.remove();
   addTurn(res.data.turn);
+  renderLimitNote($("copper-limit"), res.data.limits, "Copper");
   announce(spoken(res.data.turn));
   if (res.data.turn.cards.some((c) => c.status === "approved")) {
     emit("portfolio", res.data.portfolio);
@@ -251,6 +260,7 @@ async function send(message) {
   input.focus();
 }
 
+/** The auto-execute switch and its explanation. */
 function renderSwitch() {
   const sw = $("auto-execute");
   sw.setAttribute("aria-checked", String(autoExecute));
@@ -260,6 +270,7 @@ function renderSwitch() {
   $("auto-execute-help").classList.toggle("on", autoExecute);
 }
 
+/** Turn auto-execute on or off on the server, then redraw the switch. */
 async function toggleAutoExecute() {
   const res = await postJSON("/api/copper/auto-execute", { on: !autoExecute });
   if (!res.ok) {
@@ -271,47 +282,27 @@ async function toggleAutoExecute() {
   announce($("auto-execute-help").textContent);
 }
 
-async function showDetails(turnId, opener) {
-  const dialog = $("details-dialog");
-  const body = $("details-body");
-  $("details-heading").textContent = "Why did Copper do that?"; // the dialog is shared with Support
-  body.replaceChildren(el("p", "muted", "Loading…"));
-  dialog.showModal();
-  $("details-close").focus();
-  dialog.addEventListener("close", () => opener.focus(), { once: true });
-  const res = await getJSON(`/api/copper/turns/${turnId}/details`);
-  if (!res.ok) {
-    body.replaceChildren(el("p", "error", res.error));
-    return;
-  }
-  const d = res.data;
-  const parts = [el("p", "details-q", `You asked: “${d.message}”`)];
-  for (const section of d.sections) {
-    parts.push(el("h3", "", section.title));
-    const list = el("ul");
-    for (const item of section.items) list.append(el("li", "", item));
-    parts.push(list);
-  }
-  const raw = el("details", "details-raw");
-  raw.append(el("summary", "", "Show the data Copper was given"));
-  const pre = el("pre", "", JSON.stringify(d.data, null, 2));
-  // It scrolls, so it takes keyboard focus (arrow keys scroll it).
-  pre.tabIndex = 0;
-  pre.setAttribute("role", "region");
-  pre.setAttribute("aria-label", "The data Copper was given");
-  raw.append(pre);
-  parts.push(raw);
-  body.replaceChildren(...parts);
+/** "Why did Copper do that?" for one reply (the shared Details dialog). */
+function showCopperDetails(turnId, opener) {
+  showDetails(
+    `/api/copper/turns/${turnId}/details`,
+    "Why did Copper do that?",
+    opener,
+    "Show the data Copper was given",
+  );
 }
 
+/** The conversation, the auto-execute switch and the limit note. */
 export async function load() {
   const res = await getJSON("/api/copper");
   if (!res.ok) return;
   autoExecute = res.data.auto_execute;
   renderSwitch();
   for (const turn of res.data.turns) addTurn(turn);
+  renderLimitNote($("copper-limit"), res.data.limits, "Copper");
 }
 
+/** Wire the form, the suggested prompts, the switch and the dialog's Close. */
 export function init() {
   $("copper-form").addEventListener("submit", (event) => {
     event.preventDefault();

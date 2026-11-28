@@ -60,6 +60,8 @@ def headline_for(template: str, ticker: str, move: float) -> str:
 
 @dataclass(frozen=True)
 class MarketEvent:
+    """A simulated market event: a fictional headline and the move it caused."""
+
     id: int
     time: int  # unix seconds
     ticker: str
@@ -69,6 +71,7 @@ class MarketEvent:
     price_after: float
 
     def as_dict(self) -> dict:
+        """The event as JSON, labelled "Simulated headline"."""
         return {
             "id": self.id,
             "time": self.time,
@@ -85,11 +88,15 @@ class MarketEvent:
 
 
 def _sigma(volatility: float, seconds: float) -> float:
+    """The standard deviation of a price move over `seconds`, from annual volatility."""
     return volatility * math.sqrt(seconds / SECONDS_PER_TRADING_YEAR)
 
 
 class Market:
+    """The shared simulated market: prices, a day of history and market events."""
+
     def __init__(self, seed: int | None = None, now: float | None = None):
+        """Start every ticker at its starting price with a day of backfilled history."""
         self._rng = random.Random(seed)
         self._lock = threading.Lock()
         self._frozen = False
@@ -116,6 +123,7 @@ class Market:
 
     @property
     def frozen(self) -> bool:
+        """True while prices are held still (tests and the evaluation)."""
         return self._frozen
 
     @property
@@ -137,6 +145,7 @@ class Market:
                 self._record(symbol, now)
 
     def _record(self, symbol: str, now: float) -> None:
+        """Write a ticker's current price into its 1-minute history."""
         minute = int(now // 60) * 60
         history = self._history[symbol]
         point = (minute, round(self._prices[symbol], 2))
@@ -210,6 +219,7 @@ class Market:
 
     @property
     def last_event_id(self) -> int:
+        """The latest event's number (the page fetches headlines when it changes)."""
         return self._event_seq
 
     def events(
@@ -231,18 +241,22 @@ class Market:
         ]
 
     def unfreeze(self) -> None:
+        """Let prices move again."""
         with self._lock:
             self._frozen = False
 
     def price(self, symbol: str) -> Decimal:
+        """One ticker's current price, to the cent."""
         with self._lock:
             return cents(round(self._prices[normalize(symbol)], 2))
 
     def prices(self) -> dict[str, Decimal]:
+        """Every ticker's current price, to the cent."""
         with self._lock:
             return {s: cents(round(p, 2)) for s, p in self._prices.items()}
 
     def history(self, symbol: str) -> list[tuple[int, float]]:
+        """One ticker's 1-minute history: (unix minute, price) pairs."""
         with self._lock:
             return list(self._history[normalize(symbol)])
 
@@ -252,6 +266,7 @@ class Market:
             return {s: cents(h[0][1]) for s, h in self._history.items()}
 
     def quote(self, symbol: str) -> dict:
+        """One ticker's quote: price, today's open and change, name and sector."""
         symbol = normalize(symbol)
         with self._lock:
             price = cents(round(self._prices[symbol], 2))
@@ -268,9 +283,11 @@ class Market:
         }
 
     def snapshot(self) -> list[dict]:
+        """Every ticker's quote."""
         return [self.quote(symbol) for symbol in TICKERS]
 
     async def run(self, interval: float = TICK_SECONDS, speed: float = 1.0) -> None:
+        """Tick forever (the app's lifespan runs the fuller app.main.simulate instead)."""
         while True:
             await asyncio.sleep(interval)
             self.tick(interval * speed)
@@ -311,4 +328,5 @@ MARKET = Market()
 
 
 def get_market() -> Market:
+    """The shared market (a FastAPI dependency, overridden in tests)."""
     return MARKET

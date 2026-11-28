@@ -1,10 +1,10 @@
 // The first-visit "Before you start" card (must be acknowledged) and the Reset dialog.
 
 import { getJSON, postJSON } from "./api.js";
+import { $ } from "./dom.js";
 import { announce, emit } from "./state.js";
 
-const $ = (id) => document.getElementById(id);
-
+/** The first-visit card, until the visitor has read it (Escape doesn't skip it). */
 export async function showWelcomeIfNeeded(me) {
   if (me && me.acknowledged) return;
   const dialog = $("welcome");
@@ -13,6 +13,7 @@ export async function showWelcomeIfNeeded(me) {
   $("welcome-ok").focus();
 }
 
+/** Remember on the server that the card was read, then start the tour. */
 async function acknowledge() {
   const button = $("welcome-ok");
   button.disabled = true;
@@ -24,6 +25,7 @@ async function acknowledge() {
   }
 }
 
+/** Reset the portfolio after the visitor confirms. */
 async function reset() {
   const button = $("reset-confirm");
   button.disabled = true;
@@ -39,6 +41,7 @@ async function reset() {
   emit("reset");
 }
 
+/** This visitor's state (has the first-visit card been read?). */
 export async function loadMe() {
   const res = await getJSON("/api/me");
   return res.ok ? res.data : null;
@@ -46,6 +49,7 @@ export async function loadMe() {
 
 let resetOpener = null;
 
+/** Wire the first-visit card and the Reset dialog (focus returns to its opener). */
 export function init() {
   $("welcome-ok").addEventListener("click", acknowledge);
   for (const id of ["reset-open", "reset-open-phone"]) {

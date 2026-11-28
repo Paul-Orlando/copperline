@@ -44,6 +44,7 @@ def clean(text: str) -> str:
 
 
 def resolve_word(word: str) -> str | None:
+    """A word as a ticker: the symbol itself or a common name ("apple" is AAPL)."""
     word = word.rstrip(".")
     if not word:
         return None
@@ -59,6 +60,7 @@ def resolve_word(word: str) -> str | None:
 
 
 def find_tickers(text: str) -> list[str]:
+    """The tradeable tickers a message names, in order, without repeats."""
     found: list[str] = []
     for match in _WORD.finditer(text):
         symbol = resolve_word(match.group())
@@ -68,4 +70,5 @@ def find_tickers(text: str) -> list[str]:
 
 
 def has(text: str, pattern: str) -> bool:
+    """True if the regex pattern appears in the text (case-insensitive)."""
     return re.search(pattern, text, re.IGNORECASE) is not None

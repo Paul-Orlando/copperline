@@ -7,6 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """Every setting, from environment variables (and .env locally); see .env.example."""
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     db_path: str = "data/copperline.db"
@@ -31,8 +33,20 @@ class Settings(BaseSettings):
     openrouter_monthly_cap: float = Field(default=5.0, ge=0)
     # Seconds before the (simulated) support team answers a new case.
     support_reply_seconds: float = Field(default=20.0, ge=0)
+    # Demo limits for the public site (app/limits.py), counted on the server.
+    copper_messages_per_hour: int = Field(default=10, ge=1)
+    support_messages_per_hour: int = Field(default=10, ge=1)
+    trades_per_hour: int = Field(default=40, ge=1)
+    ai_messages_per_address_per_hour: int = Field(default=30, ge=1)
+    # Today's estimated AI spend (UTC day) at which both agents switch to their scripted
+    # assistants until midnight UTC; 0 turns the budget off.
+    daily_ai_budget_usd: float = Field(default=0.50, ge=0)
+    # Proxies whose X-Forwarded-For header is trusted for the visitor's address (comma-separated
+    # IPs or CIDR ranges). Empty, the safe default, trusts no forwarding header at all.
+    trusted_proxies: str = ""
 
 
 @lru_cache
 def get_settings() -> Settings:
+    """The settings, read once (a FastAPI dependency, overridden in tests)."""
     return Settings()

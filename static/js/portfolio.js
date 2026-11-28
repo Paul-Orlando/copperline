@@ -1,22 +1,17 @@
-// Top-bar totals, the Positions tab and the portfolio tabs (Orders & alerts is in orders.js).
+// Top-bar totals, the phone summary and the Positions table. Every figure comes from the server's
+// metrics module; this file only formats them.
 
 import { getJSON } from "./api.js";
+import { $, cell, el } from "./dom.js";
 import { money, pct, renderChange, shares, signedMoney, signedPct } from "./format.js";
 import { emit, on, state } from "./state.js";
 
-const $ = (id) => document.getElementById(id);
+const REFRESH_MS = 3000; // values follow the simulated prices
 
-function cell(text, className = "") {
-  const td = document.createElement("td");
-  if (className) td.className = className;
-  if (text instanceof Node) td.append(text);
-  else td.textContent = text;
-  return td;
-}
-
+/** Total value and day change in the top bar, and the phone's three-figure summary. */
 function renderTotals(p) {
   $("total-value").textContent = money(p.total_value);
-  // A new portfolio shows "$0.00 (0.00%)": no sign or arrow when the day change is zero.
+  // A flat day shows "$0.00 (0.00%)": renderChange leaves out the sign and arrow at zero.
   renderChange($("day-change"), p.day_change, [
     signedMoney(p.day_change),
     `(${signedPct(p.day_change_pct)})`,
@@ -26,20 +21,19 @@ function renderTotals(p) {
   renderChange($("phone-pnl"), p.unrealized_pnl, [signedMoney(p.unrealized_pnl)]);
 }
 
+/** One row per position; the ticker is a button that shows its chart. */
 function renderPositions(p) {
   const rows = p.positions.map((pos) => {
-    const tr = document.createElement("tr");
-    const select = document.createElement("button");
+    const select = el("button", "link-button", pos.ticker);
     select.type = "button";
-    select.className = "link-button";
-    select.textContent = pos.ticker;
     select.setAttribute("aria-label", `Show ${pos.ticker}`);
     select.addEventListener("click", () => emit("select", { ticker: pos.ticker }));
-    const pnl = document.createElement("span");
+    const pnl = el("span");
     renderChange(pnl, pos.unrealized_pnl, [
       signedMoney(pos.unrealized_pnl),
       `(${signedPct(pos.unrealized_pnl_pct)})`,
     ]);
+    const tr = el("tr");
     tr.append(
       cell(select),
       cell(shares(pos.quantity), "r num"),
@@ -56,45 +50,25 @@ function renderPositions(p) {
   $("positions-empty").hidden = rows.length > 0;
 }
 
+/** Keep the latest portfolio in shared state and redraw what shows it. */
 export function setPortfolio(p) {
   state.portfolio = p;
   renderTotals(p);
   renderPositions(p);
 }
 
+/** Fetch the portfolio and tell every listener (ticket, analytics, ...). */
 export async function loadPortfolio() {
   const res = await getJSON("/api/portfolio");
   if (res.ok) emit("portfolio", res.data);
 }
 
-function initTabs() {
-  const tabs = [...document.querySelectorAll('.portfolio-panel [role="tab"]')];
-  const activate = (tab, focus = false) => {
-    for (const t of tabs) {
-      const selected = t === tab;
-      t.setAttribute("aria-selected", String(selected));
-      t.tabIndex = selected ? 0 : -1;
-      $(t.getAttribute("aria-controls")).hidden = !selected;
-    }
-    if (focus) tab.focus();
-  };
-  for (const tab of tabs) {
-    tab.addEventListener("click", () => activate(tab));
-    tab.addEventListener("keydown", (event) => {
-      const i = tabs.indexOf(tab);
-      if (event.key === "ArrowRight") activate(tabs[(i + 1) % tabs.length], true);
-      if (event.key === "ArrowLeft") activate(tabs[(i - 1 + tabs.length) % tabs.length], true);
-    });
-  }
-}
-
+/** Follow portfolio updates, resets and notices, and refresh every few seconds. */
 export function init() {
-  initTabs();
   on("portfolio", setPortfolio);
   on("reset", loadPortfolio);
-  on("notices", loadPortfolio);
-  // Values follow live prices; the server computes every figure.
+  on("notices", loadPortfolio); // an order filled or failed, or an alert triggered
   window.setInterval(() => {
     if (document.visibilityState === "visible") loadPortfolio();
-  }, 3000);
+  }, REFRESH_MS);
 }

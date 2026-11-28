@@ -37,7 +37,10 @@ SECURITY_HEADERS = {
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Adds the security headers (CSP and the rest) to every response."""
+
     async def dispatch(self, request: Request, call_next) -> Response:
+        """Add any security header the response doesn't already have."""
         response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)

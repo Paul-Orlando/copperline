@@ -10,10 +10,10 @@ import csv
 import io
 import sqlite3
 import time
-from datetime import UTC, datetime
 from decimal import Decimal
 
 from app import metrics, portfolio
+from app.db import parse_iso
 from app.market import Market
 from app.metrics import FillRecord
 from app.money import cents, dec
@@ -45,17 +45,20 @@ CSV_COLUMNS = (
 )
 
 
-def _epoch(iso: str) -> float:
-    return datetime.strptime(iso, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=UTC).timestamp()
+def _epoch(stored: str) -> float:
+    """A stored timestamp as unix seconds."""
+    return parse_iso(stored).timestamp()
 
 
 def _source(row: sqlite3.Row) -> str:
+    """Where a fill came from: you, copper, auto, or order (a limit or stop)."""
     if (row["order_type"] or "market") != "market":
         return "order"
     return {"copper": "copper", "auto": "auto"}.get(row["source"], "you")
 
 
 def _fills(conn: sqlite3.Connection, user_id: str) -> list[sqlite3.Row]:
+    """This visitor's fills in time order."""
     return conn.execute(
         "SELECT id, ticker, side, quantity, price, cost, realized_pnl, order_type, source, "
         "COALESCE(updated_at, created_at) AS filled_at FROM orders "
@@ -95,6 +98,7 @@ class _Prices:
     """Simulated price of a ticker at a minute: that minute's close, or the latest before it."""
 
     def __init__(self, market: Market, tickers):
+        """Load the simulated history of the tickers needed."""
         self.market = market
         self.series = {}
         for t in tickers:
@@ -102,12 +106,14 @@ class _Prices:
             self.series[t] = ([m for m, _ in points], [p for _, p in points])
 
     def __call__(self, ticker: str, minute: int) -> Decimal:
+        """The price at a minute (the latest close at or before it)."""
         times, values = self.series[ticker]
         i = bisect.bisect_right(times, minute) - 1
         return dec(values[i]) if i >= 0 else dec(values[0])
 
 
 def _downsample(points: list, count: int) -> list:
+    """About `count` evenly spaced points, always keeping the last."""
     if len(points) <= count:
         return points
     step = len(points) / count
@@ -117,6 +123,7 @@ def _downsample(points: list, count: int) -> list:
 def performance(
     conn: sqlite3.Connection, market: Market, user_id: str, range_key: str = "1D", now=None
 ) -> dict:
+    """The value series against the benchmark, returns and drawdown for a range."""
     now = time.time() if now is None else now
     if range_key not in RANGES:
         range_key = "1D"
@@ -154,6 +161,7 @@ def performance(
     bench_now = market.price(BENCHMARK)
 
     def bench_at(minute: int) -> Decimal:
+        """The benchmark's price at a minute (the live price for the last point)."""
         return bench_now if minute == series[-1][0] else prices(BENCHMARK, minute)
 
     first_value, first_bench = chosen[0][1], bench_at(chosen[0][0])
@@ -191,6 +199,7 @@ def performance(
 
 
 def _cards(conn: sqlite3.Connection, user_id: str) -> dict:
+    """Order-card counts for this visitor and the approval and decline rates."""
     counts = {"approved": 0, "auto": 0, "declined": 0, "failed": 0, "waiting": 0}
     for row in conn.execute(
         "SELECT status, auto, COUNT(*) AS n FROM order_cards WHERE user_id = ? "
@@ -218,6 +227,7 @@ def _cards(conn: sqlite3.Connection, user_id: str) -> dict:
 
 
 def _group(trades: list[dict]) -> dict:
+    """Trades, closed trades, realised P&L and win rate for a group of fills."""
     realized = [dec(t["realized_pnl"]) for t in trades if t["realized_pnl"] is not None]
     stats = metrics.trade_stats(realized)
     return {
@@ -261,6 +271,7 @@ def analytics(
     by_ticker.sort(key=lambda x: (-x["total_pnl"], x["ticker"]))
 
     def trade_summary(t):
+        """A closed trade, briefly, for best and worst trade."""
         return (
             None
             if t is None
@@ -355,6 +366,7 @@ def summary(conn: sqlite3.Connection, market: Market, user_id: str) -> dict:
 
 
 def trades_csv(rows: list[dict]) -> str:
+    """Fills as CSV, with the column names in CSV_COLUMNS."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
     writer.writerow(CSV_COLUMNS)

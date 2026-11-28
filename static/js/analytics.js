@@ -2,28 +2,18 @@
 // only formats and draws them (the donut's arcs and the chart's lines are drawing, not figures).
 
 import { getJSON } from "./api.js";
+import { $, cell, cssVar, el } from "./dom.js";
 import { money, pct, shares, signedMoney, signedPct, timeOfDay } from "./format.js";
 import { on, state } from "./state.js";
 
-const $ = (id) => document.getElementById(id);
 const SVG = "http://www.w3.org/2000/svg";
-let range = "1D";
-let grouping = "by_holding";
-let data = null;
-let chart = null;
-let lines = null;
+let range = "1D"; // the performance range shown: 1H, 6H, 1D or All
+let grouping = "by_holding"; // the allocation view: by_holding or by_sector
+let data = null; // the last /api/analytics response
+let chart = null; // the performance chart (Lightweight Charts), made on first use
+let lines = null; // its two series: you and the benchmark
 
-function cssVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
+/** A list of figures: [label, value, tone] rows as <dt>/<dd> pairs. */
 function figures(dl, rows) {
   dl.replaceChildren(
     ...rows.map(([label, value, tone]) => {
@@ -34,18 +24,17 @@ function figures(dl, rows) {
   );
 }
 
+/** The colour class for a signed figure: up, down or none. */
 function tone(value) {
   return value > 0 ? "up" : value < 0 ? "down" : "";
 }
 
-function cell(text, className = "") {
-  return el("td", className, text);
-}
-
+/** "None yet" for a missing figure, otherwise the figure formatted. */
 const orNone = (value, format) => (value === null || value === undefined ? "None yet" : format(value));
 
 // --- performance --------------------------------------------------------------------------------
 
+/** Create the performance chart on first use (or say it couldn't load). */
 function ensureChart() {
   if (chart) return true;
   const lib = window.LightweightCharts;
@@ -84,6 +73,7 @@ function ensureChart() {
   return true;
 }
 
+/** Recolour the chart for night or day mode. */
 function restyle() {
   if (!chart) return;
   chart.applyOptions({
@@ -96,6 +86,7 @@ function restyle() {
 
 const RANGE_WORDS = { "1H": "the last hour", "6H": "the last 6 hours", "1D": "the last day", All: "since you started" };
 
+/** Figures, the chart, its summary sentence and its data table for one range. */
 function renderPerformance(p) {
   figures($("perf-figures"), [
     ["Total value", money(p.total_value)],
@@ -138,6 +129,7 @@ function renderPerformance(p) {
 
 // --- allocation ---------------------------------------------------------------------------------
 
+/** The donut, its table and the concentration level, by holding or by sector. */
 function renderAllocation(a) {
   const rows = a[grouping];
   const svg = $("alloc-donut");
@@ -193,6 +185,7 @@ function renderAllocation(a) {
 
 // --- P&L, stats, you vs the AI ------------------------------------------------------------------
 
+/** Realised and unrealised P&L, best and worst positions, and P&L by ticker. */
 function renderPnl(pnl) {
   figures($("pnl-figures"), [
     ["Realised P&L", signedMoney(pnl.realized_pnl), tone(pnl.realized_pnl)],
@@ -215,6 +208,7 @@ function renderPnl(pnl) {
   $("pnl-empty").hidden = rows.length > 0;
 }
 
+/** Win rate, average gain and loss, best and worst trade, drawdown, trades per day. */
 function renderStats(s) {
   const trade = (t) => `${t.ticker} ${signedMoney(t.realized_pnl)}`;
   figures($("stats-figures"), [
@@ -229,6 +223,7 @@ function renderStats(s) {
   $("stats-rule").textContent = `${s.closed_rule} The drawdown is the biggest fall from a peak in your portfolio's value to a later low.`;
 }
 
+/** Your trades against Copper's, and the card counts and rates. */
 function renderAi(v) {
   const rate = (x) => (x === null ? "—" : pct(x));
   const rows = [
@@ -261,6 +256,7 @@ function renderAi(v) {
 
 // --- trade history ------------------------------------------------------------------------------
 
+/** The trade-history filters as chosen. */
 function filters() {
   return {
     ticker: $("filter-ticker").value,
@@ -269,6 +265,7 @@ function filters() {
   };
 }
 
+/** The trade-history table for the filters, and the CSV link with the same filters. */
 function renderTrades() {
   const f = filters();
   const all = data.trades;
@@ -307,10 +304,12 @@ function renderTrades() {
 
 // --- loading ------------------------------------------------------------------------------------
 
+/** True while the Analytics screen is showing (desktop page or phone view). */
 function visible() {
   return document.body.dataset.page === "analytics" || document.body.dataset.view === "analytics";
 }
 
+/** Fetch the analytics for the current range and draw every section. */
 export async function load() {
   const res = await getJSON(`/api/analytics?range=${encodeURIComponent(range)}`);
   if (!res.ok) return;
@@ -323,6 +322,7 @@ export async function load() {
   renderTrades();
 }
 
+/** Wire the range, allocation and filter controls, and refresh while the screen is open. */
 export function init() {
   for (const button of document.querySelectorAll("[data-range]")) {
     button.addEventListener("click", () => {

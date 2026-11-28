@@ -18,9 +18,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import limits
 from app.copper_turns import address_key
-from app.db import get_db, now_iso
-from app.sessions import session_secret
+from app.db import ago, get_db, now_iso
+from app.sessions import client_address, session_secret
 from app.settings import Settings, get_settings
 
 router = APIRouter()
@@ -35,21 +36,26 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 class LoginIn(BaseModel):
+    """The owner's passcode."""
+
     model_config = ConfigDict(extra="forbid")
     passcode: str = Field(max_length=200)
 
 
 def _enabled(settings: Settings) -> None:
+    """404 unless OPS_PASSCODE is set, so the view doesn't exist without it."""
     if not settings.ops_passcode:
         raise HTTPException(404, "Not found.")
 
 
 def _sign(expires: int, settings: Settings) -> str:
+    """The session cookie's signature for an expiry time."""
     key = (session_secret(settings) + settings.ops_passcode).encode()
     return hmac.new(key, f"ops:{expires}".encode(), hashlib.sha256).hexdigest()
 
 
 def _session_ok(request: Request, settings: Settings) -> bool:
+    """True if the request carries a valid, unexpired owner session."""
     value = request.cookies.get(COOKIE, "")
     expires, _, mac = value.partition(".")
     if not expires.isdigit() or int(expires) < time.time():
@@ -57,24 +63,21 @@ def _session_ok(request: Request, settings: Settings) -> bool:
     return hmac.compare_digest(mac, _sign(int(expires), settings))
 
 
-def _hour_ago() -> str:
-    return (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
 @router.get("/ops", include_in_schema=False)
 def ops_page(settings: SettingsDep) -> FileResponse:
+    """The Operations page (404 when off)."""
     _enabled(settings)
     return FileResponse(PAGE, media_type="text/html")
 
 
 @router.post("/api/ops/login")
 def login(body: LoginIn, request: Request, conn: Db, settings: SettingsDep) -> JSONResponse:
+    """Check the passcode (5 tries per address an hour) and start a 2-hour session."""
     _enabled(settings)
-    host = request.client.host if request.client else "unknown"
-    address = address_key(host, session_secret(settings))
+    address = address_key(client_address(request, settings), session_secret(settings))
     tries = conn.execute(
         "SELECT COUNT(*) FROM ops_attempts WHERE address = ? AND created_at >= ?",
-        (address, _hour_ago()),
+        (address, ago(hours=1)),
     ).fetchone()[0]
     if tries >= TRIES_PER_HOUR:
         raise HTTPException(429, "Too many tries from your network. Try again within the hour.")
@@ -100,6 +103,7 @@ def login(body: LoginIn, request: Request, conn: Db, settings: SettingsDep) -> J
 
 @router.post("/api/ops/logout")
 def logout(settings: SettingsDep) -> JSONResponse:
+    """End the owner session."""
     _enabled(settings)
     response = JSONResponse({"ok": True})
     response.delete_cookie(COOKIE, path="/")
@@ -108,6 +112,7 @@ def logout(settings: SettingsDep) -> JSONResponse:
 
 @router.get("/api/ops/summary")
 def summary(request: Request, conn: Db, settings: SettingsDep) -> dict:
+    """The totals, for a signed-in owner."""
     _enabled(settings)
     if not _session_ok(request, settings):
         raise HTTPException(401, "Enter the passcode first.")
@@ -115,6 +120,7 @@ def summary(request: Request, conn: Db, settings: SettingsDep) -> dict:
 
 
 def _p95(values: list[float]) -> float:
+    """The 95th percentile of some values (0 if there are none)."""
     if not values:
         return 0.0
     ordered = sorted(values)
@@ -127,6 +133,7 @@ def totals(conn: sqlite3.Connection, settings: Settings, now: datetime | None = 
     day_ago = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
     def count(sql: str, *args) -> int:
+        """One COUNT(*) query's result."""
         return conn.execute(sql, args).fetchone()[0]
 
     cards = {"proposed": 0, "approved": 0, "auto_executed": 0, "declined": 0, "failed": 0}
@@ -153,9 +160,10 @@ def totals(conn: sqlite3.Connection, settings: Settings, now: datetime | None = 
                 json_retries += 1
         withheld += len(audit.get("withheld", []))
 
-    limits = {"copper_visitor": 0, "copper_address": 0, "trades": 0}
+    # Limits reached, by kind (app/limits.py and the trade limit).
+    reached = {"copper_visitor": 0, "support_visitor": 0, "ai_address": 0, "trades": 0}
     for row in conn.execute("SELECT kind, COUNT(*) AS n FROM limit_hits GROUP BY kind"):
-        limits[row["kind"]] = row["n"]
+        reached[row["kind"]] = reached.get(row["kind"], 0) + row["n"]
 
     days = []
     for back in range(6, -1, -1):
@@ -209,7 +217,12 @@ def totals(conn: sqlite3.Connection, settings: Settings, now: datetime | None = 
                 "SELECT COUNT(*) FROM copper_turns WHERE status = 'done' AND fallback IS NOT NULL"
             ),
         },
-        "limits_reached": limits,
+        "limits_reached": reached,
+        "today": {
+            "ai_spend_usd": limits.todays_ai_spend(conn),
+            "daily_budget_usd": settings.daily_ai_budget_usd,
+            "saver_mode": limits.saver_mode(conn, settings),
+        },
         "cost": {
             "monthly_cap_usd": cap,
             "daily_budget_usd": round(cap / days_in_month, 4),

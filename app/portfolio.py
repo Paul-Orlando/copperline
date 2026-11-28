@@ -13,6 +13,7 @@ STARTING_CASH = Decimal("10000.00")
 
 
 def create_user(conn: sqlite3.Connection) -> str:
+    """A new guest visitor with $10,000 cash and the default watchlist."""
     user_id = secrets.token_urlsafe(18)
     with transaction(conn):
         conn.execute(
@@ -24,6 +25,7 @@ def create_user(conn: sqlite3.Connection) -> str:
 
 
 def _add_default_watchlist(conn: sqlite3.Connection, user_id: str) -> None:
+    """Give a visitor the default watchlist."""
     conn.executemany(
         "INSERT INTO watchlist (user_id, ticker, added_at) VALUES (?, ?, ?)",
         [(user_id, t, now_iso()) for t in DEFAULT_WATCHLIST],
@@ -31,11 +33,13 @@ def _add_default_watchlist(conn: sqlite3.Connection, user_id: str) -> None:
 
 
 def user_exists(conn: sqlite3.Connection, user_id: str) -> bool:
+    """True if the visitor exists (an old cookie may outlive its database)."""
     row = conn.execute("SELECT 1 FROM users WHERE user_id = ?", (user_id,)).fetchone()
     return row is not None
 
 
 def acknowledged(conn: sqlite3.Connection, user_id: str) -> bool:
+    """True once the visitor has read the first-visit card."""
     row = conn.execute("SELECT acknowledged_at FROM users WHERE user_id = ?", (user_id,)).fetchone()
     return bool(row and row["acknowledged_at"])
 
@@ -49,6 +53,7 @@ def acknowledge(conn: sqlite3.Connection, user_id: str) -> None:
 
 
 def load_holdings(conn: sqlite3.Connection, user_id: str) -> Holdings:
+    """This visitor's cash and positions, as Decimals."""
     cash = conn.execute("SELECT cash FROM users WHERE user_id = ?", (user_id,)).fetchone()["cash"]
     rows = conn.execute(
         "SELECT ticker, quantity, avg_cost FROM positions WHERE user_id = ? ORDER BY ticker",
@@ -59,6 +64,7 @@ def load_holdings(conn: sqlite3.Connection, user_id: str) -> Holdings:
 
 
 def watchlist(conn: sqlite3.Connection, user_id: str) -> list[str]:
+    """This visitor's watchlist, in the order the tickers were added."""
     rows = conn.execute(
         "SELECT ticker FROM watchlist WHERE user_id = ? ORDER BY added_at, rowid", (user_id,)
     ).fetchall()
@@ -75,6 +81,7 @@ def add_to_watchlist(conn: sqlite3.Connection, user_id: str, ticker: str) -> boo
 
 
 def remove_from_watchlist(conn: sqlite3.Connection, user_id: str, ticker: str) -> bool:
+    """Remove a ticker; returns False if it wasn't there."""
     cur = conn.execute("DELETE FROM watchlist WHERE user_id = ? AND ticker = ?", (user_id, ticker))
     return cur.rowcount == 1
 

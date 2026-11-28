@@ -14,6 +14,7 @@ SIZES = {"icon-32.png": 32, "apple-touch-icon.png": 180, "icon-192.png": 192, "i
 
 def page_html(svg: str, size: int, maskable: bool) -> str:
     # A maskable icon keeps the mark inside the central safe zone on a full-bleed background.
+    """A page that draws the logo at `size` (maskable icons keep a safe margin)."""
     inner = int(size * (0.62 if maskable else 1))
     background = "#111315" if maskable else "transparent"
     return (
@@ -24,6 +25,7 @@ def page_html(svg: str, size: int, maskable: bool) -> str:
 
 
 def main() -> None:
+    """Render every PNG icon from static/favicon.svg."""
     OUT.mkdir(exist_ok=True)
     svg = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     svg = svg.replace("<svg ", "<svg width='100%' height='100%' ", 1)

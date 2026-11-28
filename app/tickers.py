@@ -23,6 +23,8 @@ SECTOR_VOLATILITY = {
 
 @dataclass(frozen=True)
 class Ticker:
+    """A tradeable stock or fund: symbol, real company name, sector, start price, volatility."""
+
     symbol: str
     name: str
     sector: str
@@ -33,6 +35,7 @@ class Ticker:
 def _ticker(
     symbol: str, name: str, sector: str, start_price: float, volatility: float | None = None
 ) -> Ticker:
+    """Build one Ticker (keeps the list below readable)."""
     return Ticker(symbol, name, sector, start_price, volatility or SECTOR_VOLATILITY[sector])
 
 
@@ -77,10 +80,12 @@ DEFAULT_WATCHLIST = ("AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "TSLA", "JPM", "NF
 
 
 def normalize(raw: str) -> str:
+    """A ticker in standard form: trimmed and upper-case."""
     return raw.strip().upper()
 
 
 def is_tradeable(symbol: str) -> bool:
+    """True if the ticker is on Copperline's list."""
     return normalize(symbol) in TICKERS
 
 

@@ -2,13 +2,14 @@
 // labelled "Simulated headline". New events are fetched when the price stream says so.
 
 import { getJSON } from "./api.js";
+import { $ } from "./dom.js";
 import { renderChange, timeOfDay } from "./format.js";
 import { emit, on, state } from "./state.js";
 
-const $ = (id) => document.getElementById(id);
-const SHOWN = 8;
-let lastId = null;
+const SHOWN = 8; // headlines in the strip
+let lastId = null; // the newest event drawn (fetch again only when it changes)
 
+/** The news strip: the latest simulated headlines, each labelled. */
 function render(events) {
   const items = events.slice(0, SHOWN).map((e) => {
     const li = document.createElement("li");
@@ -38,6 +39,7 @@ function render(events) {
   $("news-empty").hidden = items.length > 0;
 }
 
+/** Fetch today's events and draw them (the chart marks them too). */
 export async function load() {
   const res = await getJSON("/api/events");
   if (!res.ok) return;
@@ -47,6 +49,7 @@ export async function load() {
   emit("events", res.data.events);
 }
 
+/** Fetch again whenever the price stream reports a new event. */
 export function init() {
   on("market-events", (id) => {
     if (id !== undefined && id !== lastId) load();

@@ -285,19 +285,31 @@ def test_fallback_on_provider_error(client):
 
 
 def test_support_message_limit(client):
-    use_model(*[answer("Hello.")] * 25)
-    for _ in range(support.SUPPORT_MESSAGES_PER_HOUR):
-        assert say(client, "hello").status_code == 200
+    # SUPPORT_MESSAGES_PER_HOUR defaults to 10 for the public demo.
+    use_model(*[answer("Hello.")] * 15)
+    for left in range(9, -1, -1):
+        res = say(client, "hello")
+        assert res.status_code == 200 and res.json()["limits"]["remaining"] == left
     res = say(client, "hello")
-    assert res.status_code == 429 and "20 messages to Copperline Support" in res.json()["error"]
+    assert res.status_code == 429 and "10 messages to Copperline Support" in res.json()["error"]
 
 
-def test_support_address_backstop(make_client, monkeypatch):
-    monkeypatch.setattr(support, "ADDRESS_MESSAGES_PER_HOUR", 3)
+def test_support_address_backstop(make_client):
     use_model(*[answer("Hello.")] * 10)
-    visitors = [make_client() for _ in range(2)]
+    visitors = [make_client(ai_messages_per_address_per_hour=3) for _ in range(2)]
     codes = [say(v, "hi").status_code for v in visitors for _ in range(2)]
     assert codes == [200, 200, 200, 429]
+
+
+def test_the_address_limit_counts_both_agents(make_client, copper_model):
+    """Copper and Support share the per-address limit: 30 AI messages an hour by default."""
+    client = make_client(ai_messages_per_address_per_hour=3)  # the fake answers both agents
+    assert client.post("/api/copper/messages", json={"message": "hi"}).status_code == 200
+    assert client.post("/api/copper/messages", json={"message": "hi"}).status_code == 200
+    assert say(client, "hi").status_code == 200
+    res = say(client, "hi")
+    assert res.status_code == 429 and "too many messages from your network" in res.json()["error"]
+    assert client.post("/api/copper/messages", json={"message": "hi"}).status_code == 429
 
 
 # --- the screen's data, status and audit ---------------------------------------------------------
