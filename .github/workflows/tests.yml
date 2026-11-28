@@ -35,6 +35,39 @@ jobs:
       - name: Build Docker image
         run: docker build --tag copperline:ci .
 
+      # Start the built image as Railway would (production dependencies only), so a start-up
+      # crash, such as a missing runtime dependency, fails CI instead of the deploy.
+      - name: Start the image and check it serves
+        run: |
+          docker run --detach --name copperline --publish 8000:8000 \
+            --env PORT=8000 --env SESSION_SECRET=ci-only-not-a-secret copperline:ci
+          ok=""
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8000/api/health | grep -q '"status":"ok"'; then
+              ok=yes; break
+            fi
+            sleep 1
+          done
+          if [ -z "$ok" ]; then
+            echo "::error::The built image didn't start or /api/health didn't return ok within 30 s."
+            docker logs copperline
+            exit 1
+          fi
+          if ! curl --fail --silent http://localhost:8000/ | grep -q "Demo only"; then
+            echo "::error::The built image started but the home page didn't load."
+            docker logs copperline
+            exit 1
+          fi
+          echo "Health ok and home page served."
+
+      - name: Container log
+        if: always()
+        run: docker logs copperline || true
+
+      - name: Stop the container
+        if: always()
+        run: docker rm --force copperline || true
+
   browser:
     # Playwright tests of the trade screen in Chromium, desktop and phone sizes.
     runs-on: ubuntu-latest
